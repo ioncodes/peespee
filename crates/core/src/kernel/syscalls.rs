@@ -1,5 +1,3 @@
-use std::ffi::CStr;
-
 use crate::format::Prx;
 use crate::mmio::addr::Address;
 use crate::{Cpu, Display, Memory};
@@ -21,14 +19,27 @@ impl<M: Memory> Syscall<'_, M> {
         self.cpu.gpr(4 + index)
     }
 
-    pub fn arg_as_str(&self, index: u8) -> String {
-        let mut buffer = [0u8; 64]; // TODO: what's a universally good size? should we just read until null?
+    pub fn arg_as_cstr(&self, index: u8) -> String {
+        let mut addr = Address(self.arg(index));
+        let mut bytes = Vec::new();
+
+        loop {
+            let byte = self.mmio.read8(addr);
+            if byte == 0 {
+                break;
+            }
+
+            bytes.push(byte);
+            addr = addr.wrapping_add(1);
+        }
+
+        String::from_utf8_lossy(&bytes).into_owned()
+    }
+
+    pub fn arg_as_str(&self, index: u8, len: usize) -> String {
+        let mut buffer = vec![0u8; len];
         self.mmio.read(self.arg(index), &mut buffer);
-        CStr::from_bytes_until_nul(&buffer)
-            .unwrap()
-            .to_str()
-            .unwrap()
-            .to_owned()
+        String::from_utf8_lossy(&buffer).into_owned()
     }
 
     pub fn set_result(&mut self, value: u32) {

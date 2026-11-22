@@ -3,7 +3,7 @@ use crate::{Memory, kernel::Syscall};
 impl<M: Memory> Syscall<'_, M> {
     // sceKernelCreateLwMutex => Lw = Lightweight = User
     pub fn create_user_mutex(&mut self) {
-        tracing::error!(name = self.arg_as_str(1), "creating user mutex");
+        tracing::error!(name = self.arg_as_cstr(1), "creating user mutex");
         self.set_result(0);
     }
 
@@ -34,7 +34,7 @@ impl<M: Memory> Syscall<'_, M> {
     }
 
     pub fn create_semaphore(&mut self) {
-        tracing::error!(name = self.arg_as_str(0), "creating semaphore");
+        tracing::error!(name = self.arg_as_cstr(0), "creating semaphore");
         self.set_result(0);
     }
 

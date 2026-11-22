@@ -7,7 +7,7 @@ const STACK_ALIGNMENT: u32 = 16;
 impl<M: Memory> Syscall<'_, M> {
     pub fn create_thread(&mut self) {
         let handle = self.kernel.allocate_handle();
-        let name = self.arg_as_str(0);
+        let name = self.arg_as_cstr(0);
         self.kernel.threads.create_thread(
             handle,
             name,

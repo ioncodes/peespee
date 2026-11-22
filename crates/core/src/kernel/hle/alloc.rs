@@ -5,7 +5,7 @@ impl<M: Memory> Syscall<'_, M> {
         let handle = self.kernel.allocate_handle();
         self.kernel
             .memory
-            .alloc(handle, self.arg(3) as usize, &self.arg_as_str(1));
+            .alloc(handle, self.arg(3) as usize, &self.arg_as_cstr(1));
         self.set_result(handle);
     }
 
