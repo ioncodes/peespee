@@ -1,82 +1,135 @@
 use std::collections::BTreeMap;
+use std::ops::Range;
 
 use crate::mmio::addr::Address;
 
 const PARTITION_USER_START: Address = Address(0x0880_0000);
 const PARTITION_USER_END: Address = Address(0x0A00_0000);
-const USERSYSTEMLIB_SIZE: usize = 0x4000;
-const BLOCK_ALIGNMENT: usize = 0x100;
+const USERSYSTEMLIB_SIZE: u32 = 0x4000;
+const BLOCK_ALIGNMENT: u32 = 0x100;
 
 pub(crate) struct MemoryManager {
-    blocks: BTreeMap<u32, Address>,
-    next_address: Address,
-    remaining: usize,
+    user: Partition,
+    handles: BTreeMap<u32, Address>,
 }
 
 impl MemoryManager {
     pub(crate) fn new() -> Self {
-        let next_address = PARTITION_USER_START.wrapping_add(USERSYSTEMLIB_SIZE);
-        Self {
+        let mut user = Partition {
+            start: PARTITION_USER_START,
+            end: PARTITION_USER_END,
             blocks: BTreeMap::new(),
-            next_address,
-            remaining: (PARTITION_USER_END.0 - next_address.0) as usize,
+        };
+
+        user.blocks.insert(
+            PARTITION_USER_START,
+            Block {
+                size: USERSYSTEMLIB_SIZE,
+                name: "usersystemlib".to_string(),
+            },
+        );
+
+        Self {
+            user,
+            handles: BTreeMap::new(),
         }
     }
 
-    pub(crate) fn alloc(&mut self, handle: u32, size: usize, name: &str) -> Address {
-        let aligned_size = size.next_multiple_of(BLOCK_ALIGNMENT);
-        assert!(
-            aligned_size <= self.remaining,
-            "out of user memory allocating {size:#X} bytes for {name:?} ({:#X} remaining)",
-            self.remaining
-        );
+    pub(crate) fn alloc(&mut self, handle: u32, size: u32, name: &str) -> Address {
+        let addr = self
+            .user
+            .gaps_fitting(size)
+            .next()
+            .unwrap_or_else(|| panic!("out of user memory allocating {size:08X} bytes for {name}"))
+            .start;
 
-        let addr = self.next_address;
-        tracing::info!(handle, %addr, size = format_args!("{size:08X}"), name, "allocating block");
-
-        self.blocks.insert(handle, addr);
-        self.next_address = addr.wrapping_add(aligned_size);
-        self.remaining -= aligned_size;
+        self.alloc_at(handle, addr, size, name);
         addr
     }
 
-    pub(crate) fn alloc_at(
-        &mut self,
-        handle: u32,
-        addr: Address,
-        size: usize,
-        name: &str,
-    ) -> Address {
-        let end = Address(
-            addr.0
-                .wrapping_add(size as u32)
-                .next_multiple_of(BLOCK_ALIGNMENT as u32),
-        );
+    pub(crate) fn alloc_high(&mut self, handle: u32, size: u32, name: &str) -> Address {
+        let gap =
+            self.user.gaps_fitting(size).last().unwrap_or_else(|| {
+                panic!("out of user memory allocating {size:08X} bytes for {name}")
+            });
+        let addr = gap.end - size.next_multiple_of(BLOCK_ALIGNMENT);
+
+        self.alloc_at(handle, addr, size, name);
+        addr
+    }
+
+    pub(crate) fn alloc_at(&mut self, handle: u32, addr: Address, size: u32, name: &str) {
+        let start = addr.align_down(BLOCK_ALIGNMENT);
+        let end = (addr + size).align_up(BLOCK_ALIGNMENT);
         assert!(
-            addr.0 >= self.next_address.0 && end.0 <= PARTITION_USER_END.0,
-            "cannot allocate fixed block {name:?} at {addr}..{end} (available {}..{PARTITION_USER_END})",
-            self.next_address
+            self.user
+                .gaps()
+                .any(|gap| gap.start <= start && end <= gap.end),
+            "cannot allocate block {name} at {start}..{end}, range is not free"
         );
 
         tracing::info!(handle, %addr, size = format_args!("{size:08X}"), name, "allocating block");
 
-        self.blocks.insert(handle, addr);
-        self.next_address = end;
-        self.remaining = (PARTITION_USER_END.0 - end.0) as usize;
-        addr
+        self.handles.insert(handle, start);
+        self.user.blocks.insert(
+            start,
+            Block {
+                size: end - start,
+                name: name.to_string(),
+            },
+        );
     }
 
     pub(crate) fn free(&mut self, handle: u32) {
-        self.remaining += self.blocks[&handle].0.wrapping_sub(PARTITION_USER_START.0) as usize;
-        self.blocks.remove(&handle);
+        let addr = self
+            .handles
+            .remove(&handle)
+            .expect("unknown memory block handle");
+        tracing::info!(handle, %addr, name = self.user.blocks[&addr].name, "freeing block");
+        self.user.blocks.remove(&addr);
     }
 
     pub(crate) fn address_of(&self, handle: u32) -> Address {
-        self.blocks[&handle]
+        self.handles[&handle]
     }
 
-    // TODO: this really should return contiguous size?
-    pub(crate) fn available(&self) -> usize {
-        self.remaining
+    pub(crate) fn largest_available_chunk(&self) -> u32 {
+        self.user
+            .gaps()
+            .map(|gap| gap.end - gap.start)
+            .max()
+            .unwrap_or(0)
     }
+}
+
+struct Partition {
+    start: Address,
+    end: Address,
+    blocks: BTreeMap<Address, Block>,
+}
+
+impl Partition {
+    fn gaps(&self) -> impl Iterator<Item = Range<Address>> + '_ {
+        let mut cursor = self.start;
+        self.blocks
+            .iter()
+            .map(|(&addr, block)| (addr, addr + block.size))
+            .chain([(self.end, self.end)])
+            .filter_map(move |(start, end)| {
+                let gap = cursor..start;
+                cursor = end;
+                (!gap.is_empty()).then_some(gap)
+            })
+    }
+
+    fn gaps_fitting(&self, size: u32) -> impl Iterator<Item = Range<Address>> + '_ {
+        let aligned_size = size.next_multiple_of(BLOCK_ALIGNMENT);
+        self.gaps()
+            .filter(move |gap| gap.end - gap.start >= aligned_size)
+    }
+}
+
+struct Block {
+    size: u32,
+    name: String,
 }

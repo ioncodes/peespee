@@ -1,21 +1,29 @@
 use crate::Memory;
 use crate::cpu::{REG_A0, REG_A1, REG_GP, REG_SP};
 use crate::kernel::Syscall;
+use crate::kernel::threads::Thread;
 
 const STACK_ALIGNMENT: u32 = 16;
 
 impl<M: Memory> Syscall<'_, M> {
     pub fn create_thread(&mut self) {
         let handle = self.kernel.allocate_handle();
+        let stack = self.kernel.allocate_handle();
         let name = self.arg_as_cstr(0);
-        self.kernel.threads.create_thread(
+        let stack_size = self.arg(3);
+        let stack_top = self.kernel.memory.alloc_high(stack, stack_size, &name) + stack_size;
+
+        let thread = Thread::new(
             handle,
             name,
             self.arg(1),
             self.arg(2) as u8,
-            self.arg(3),
-            self.cpu.gpr(REG_GP),
+            stack,
+            stack_top.into(),
         );
+        self.kernel
+            .threads
+            .create_thread(thread, self.cpu.gpr(REG_GP));
         self.set_result(handle);
     }
 
@@ -41,9 +49,11 @@ impl<M: Memory> Syscall<'_, M> {
     }
 
     pub fn exit_delete_thread(&mut self) {
-        self.kernel
+        let thread = self
+            .kernel
             .threads
             .exit_current(self.arg(0) as i32, self.cpu);
+        self.kernel.memory.free(thread.stack);
         self.set_result(0);
     }
 

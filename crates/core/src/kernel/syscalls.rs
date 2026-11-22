@@ -111,9 +111,11 @@ impl<M: Memory> Syscall<'_, M> {
 
     fn return_from_module(&mut self) {
         // The module entry point returns its status in $v0.
-        self.kernel
+        let thread = self
+            .kernel
             .threads
             .exit_current(self.cpu.gpr(2) as i32, self.cpu);
+        self.kernel.memory.free(thread.stack);
     }
 }
 
@@ -130,7 +132,7 @@ impl Kernel {
                 let code = IMPORT_SYSCALL_BASE + self.imports.len() as u32;
                 self.imports.push(function.nid);
 
-                let stub = base + Address(function.stub);
+                let stub = base + function.stub;
                 memory.write32(stub, JR_RA);
                 memory.write32(stub.wrapping_add(4), (code << 6) | SYSCALL);
             }

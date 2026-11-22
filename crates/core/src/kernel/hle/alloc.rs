@@ -5,7 +5,7 @@ impl<M: Memory> Syscall<'_, M> {
         let handle = self.kernel.allocate_handle();
         self.kernel
             .memory
-            .alloc(handle, self.arg(3) as usize, &self.arg_as_cstr(1));
+            .alloc(handle, self.arg(3), &self.arg_as_cstr(1));
         self.set_result(handle);
     }
 
@@ -20,9 +20,8 @@ impl<M: Memory> Syscall<'_, M> {
         self.set_result(addr.into());
     }
 
-    // TODO: user partition specifically, should return contig. memory?
     pub fn max_free_partition_memory(&mut self) {
-        let size = self.kernel.memory.available();
-        self.set_result(size as u32);
+        let size = self.kernel.memory.largest_available_chunk();
+        self.set_result(size);
     }
 }

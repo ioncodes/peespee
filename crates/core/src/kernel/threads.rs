@@ -7,48 +7,40 @@ use crate::cpu::{REG_GP, REG_RA, REG_SP};
 use super::MODULE_RETURN_STUB;
 
 pub(super) const ROOT_THREAD: u32 = 0;
-const THREAD_STACKS: u32 = 0x09F0_0000;
 
 pub(crate) struct ThreadManager {
     threads: BTreeMap<u32, Thread>,
     pub(super) current_thread: u32,
-    next_stack: u32,
 }
 
 impl ThreadManager {
-    pub(crate) fn new() -> Self {
-        let mut root_thread = Thread::new(ROOT_THREAD, "kernel".to_string(), 0, 0);
+    pub(crate) fn new(root_stack: u32, root_stack_top: u32) -> Self {
+        let mut root_thread = Thread::new(
+            ROOT_THREAD,
+            "kernel".to_string(),
+            0,
+            0,
+            root_stack,
+            root_stack_top,
+        );
         root_thread.ready = true;
 
         Self {
             threads: BTreeMap::from([(ROOT_THREAD, root_thread)]),
             current_thread: ROOT_THREAD,
-            next_stack: THREAD_STACKS,
         }
     }
 
-    pub(crate) fn create_thread(
-        &mut self,
-        handle: u32,
-        name: String,
-        addr: u32,
-        priority: u8,
-        stack_size: u32,
-        gp: u32,
-    ) {
-        let mut thread = Thread::new(handle, name, addr, priority);
+    pub(crate) fn create_thread(&mut self, mut thread: Thread, gp: u32) {
         thread.context.registers[REG_GP as usize] = gp;
-        thread.context.registers[REG_SP as usize] = self.next_stack;
-        thread.context.registers[REG_RA as usize] = MODULE_RETURN_STUB;
-        self.next_stack -= stack_size;
-
-        self.threads.insert(handle, thread);
+        self.threads.insert(thread.handle, thread);
     }
 
-    pub(crate) fn exit_current(&mut self, status: i32, cpu: &mut Cpu) {
+    pub(crate) fn exit_current(&mut self, status: i32, cpu: &mut Cpu) -> Thread {
         let thread = self.threads.remove(&self.current_thread).unwrap();
         tracing::info!(status, thread = %thread.name, "thread exited");
         self.schedule_next(cpu);
+        thread
     }
 
     pub(crate) fn schedule_next(&mut self, cpu: &mut Cpu) {
@@ -86,17 +78,31 @@ pub struct Thread {
     pub context: ThreadContext,
     pub priority: u8,
     pub ready: bool,
+    pub stack: u32,
 }
 
 impl Thread {
-    pub fn new(handle: u32, name: String, addr: u32, priority: u8) -> Self {
+    pub fn new(
+        handle: u32,
+        name: String,
+        addr: u32,
+        priority: u8,
+        stack: u32,
+        stack_top: u32,
+    ) -> Self {
         tracing::info!(name = %name, addr = format_args!("{:08x}", addr), priority, "thread created");
+
+        let mut context = ThreadContext::new(addr);
+        context.registers[REG_SP as usize] = stack_top;
+        context.registers[REG_RA as usize] = MODULE_RETURN_STUB;
+
         Self {
             handle,
             name,
             priority,
-            context: ThreadContext::new(addr),
+            context,
             ready: false,
+            stack,
         }
     }
 }

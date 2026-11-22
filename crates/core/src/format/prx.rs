@@ -153,7 +153,7 @@ impl Prx {
         })
     }
 
-    pub fn memory_range(&self) -> (Address, usize) {
+    pub fn memory_range(&self) -> (Address, u32) {
         let start = self.segments.iter().map(|s| s.address).min().unwrap_or(0);
         let end = self
             .segments
@@ -161,14 +161,14 @@ impl Prx {
             .map(|s| s.address + s.memory_size as u32)
             .max()
             .unwrap_or(0);
-        (Address(start), (end - start) as usize)
+        (Address(start), end - start)
     }
 
     pub fn load_base(&self, requested: impl Into<Address>) -> Address {
         if self.relocatable {
             requested.into()
         } else {
-            Address(0)
+            Address::NULL
         }
     }
 
@@ -179,7 +179,7 @@ impl Prx {
     ) -> Address {
         let base = self.load_base(requested_base);
         for segment in &self.segments {
-            let address = base + Address(segment.address);
+            let address = base + segment.address;
             memory.write(address, &segment.data);
             memory.fill(
                 address.wrapping_add(segment.data.len()),
@@ -190,8 +190,8 @@ impl Prx {
 
         if self.relocatable {
             for (index, relocation) in self.relocations.iter().enumerate() {
-                let address = base + Address(relocation.address);
-                let target_base = u32::from(base + Address(relocation.target_base));
+                let address = base + relocation.address;
+                let target_base = u32::from(base + relocation.target_base);
                 match relocation.kind as u32 {
                     R_MIPS_NONE => {}
                     R_MIPS_32 => {
@@ -212,8 +212,7 @@ impl Prx {
                             .iter()
                             .find(|r| r.kind as u32 == R_MIPS_LO16)
                             .unwrap();
-                        let low =
-                            memory.read32(base + Address(low_relocation.address)) as i16 as u32;
+                        let low = memory.read32(base + low_relocation.address) as i16 as u32;
 
                         let instruction = memory.read32(address);
                         let full = (instruction << 16)
@@ -234,7 +233,7 @@ impl Prx {
             }
         }
 
-        base + Address(self.entry)
+        base + self.entry
     }
 }
 

@@ -12,7 +12,7 @@ pub struct Display {
 impl Display {
     pub fn new() -> Self {
         Self {
-            framebuffer_addr: Address(0),
+            framebuffer_addr: Address::NULL,
             stride: 512,
         }
     }

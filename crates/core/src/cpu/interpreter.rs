@@ -1,4 +1,7 @@
-use crate::{cpu::{REG_RA, fpu::Fpu}, mmio::addr};
+use crate::{
+    cpu::{REG_RA, fpu::Fpu},
+    mmio::addr,
+};
 
 use super::decoder::{
     ArithKind, BitfieldKind, BranchKind, DebugKind, FpuKind, Instruction, LoadStoreKind, LogicKind,
@@ -249,7 +252,9 @@ impl<M: crate::Memory> Ops for Interpreter<'_, M> {
         match op {
             SystemKind::Syscall => self.outcome = super::Outcome::Syscall(instr.code()),
             SystemKind::Mtic => self.cpu.interrupt_enable = self.cpu.gpr(instr.rt()) & 1 != 0,
-            SystemKind::Mfic => self.cpu.set_gpr(instr.rt(), self.cpu.interrupt_enable as u32),
+            SystemKind::Mfic => self
+                .cpu
+                .set_gpr(instr.rt(), self.cpu.interrupt_enable as u32),
             _ => todo!("{op:?} ({:08x})", instr.0),
         }
     }
@@ -352,11 +357,17 @@ impl<M: crate::Memory> Ops for Interpreter<'_, M> {
     fn fpu(&mut self, op: FpuKind, instr: Instruction) {
         match op {
             FpuKind::Swc1 => {
-                let addr = self.cpu.gpr(instr.base()).wrapping_add_signed(instr.offset());
+                let addr = self
+                    .cpu
+                    .gpr(instr.base())
+                    .wrapping_add_signed(instr.offset());
                 self.mmio.write32(addr, self.cpu.fpr(instr.ft()) as u32);
             }
             FpuKind::Lwc1 => {
-                let addr = self.cpu.gpr(instr.base()).wrapping_add_signed(instr.offset());
+                let addr = self
+                    .cpu
+                    .gpr(instr.base())
+                    .wrapping_add_signed(instr.offset());
                 self.cpu.set_fpr(instr.ft(), self.mmio.read32(addr) as f32);
             }
             _ => todo!("{op:?} ({:08x})", instr.0),

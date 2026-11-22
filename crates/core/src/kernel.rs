@@ -7,6 +7,7 @@ mod threads;
 use std::collections::BTreeMap;
 
 use crate::Memory;
+use crate::cpu::REG_GP;
 use crate::format::Prx;
 use crate::mmio::addr::Address;
 
@@ -15,7 +16,7 @@ pub(crate) use syscalls::Syscall;
 use memory::MemoryManager;
 use threads::{Callback, ROOT_THREAD, ThreadManager};
 
-pub(crate) const INITIAL_SP: u32 = 0x09FF_FE90;
+const ROOT_STACK_SIZE: u32 = 0x4_0000;
 
 pub(crate) const MODULE_RETURN_STUB: u32 = 0x0800_0000;
 pub(crate) const MODULE_RETURN_SYSCALL: u32 = 0x6767;
@@ -34,35 +35,39 @@ pub(crate) struct Kernel {
 
 impl Kernel {
     pub(crate) fn new() -> Self {
+        let mut memory = MemoryManager::new();
+        let root_stack = ROOT_THREAD + 1;
+        let root_stack_top =
+            memory.alloc_high(root_stack, ROOT_STACK_SIZE, "kernel") + ROOT_STACK_SIZE;
+
         Self {
-            threads: ThreadManager::new(),
-            memory: MemoryManager::new(),
+            threads: ThreadManager::new(root_stack, root_stack_top.into()),
+            memory,
             callbacks: BTreeMap::new(),
             exit_callback: None,
             imports: Vec::new(),
-            next_handle: ROOT_THREAD + 1,
+            next_handle: root_stack + 1,
         }
     }
 
-    pub(crate) fn load_module(
-        &mut self,
-        prx: &Prx,
-        memory: &mut impl Memory,
-    ) -> (Address, Address) {
+    pub(crate) fn load_module(&mut self, prx: &Prx, memory: &mut impl Memory) {
         let handle = self.allocate_handle();
         let (start, size) = prx.memory_range();
         let base = if prx.relocatable {
             self.memory
-                .alloc(handle, start.0 as usize + size, &prx.name)
+                .alloc(handle, u32::from(start) + size, &prx.name)
         } else {
             self.memory.alloc_at(handle, start, size, &prx.name);
-            Address(0)
+            Address::NULL
         };
 
         let pc = prx.load_into(memory, base);
-        let gp = base + Address(prx.gp);
+        let gp = base + prx.gp;
         self.link_imports(prx, base, memory);
-        (pc, gp)
+
+        let root_thread = &mut self.threads[ROOT_THREAD];
+        root_thread.context.pc = pc.into();
+        root_thread.context.registers[REG_GP as usize] = gp.into();
     }
 
     fn allocate_handle(&mut self) -> u32 {

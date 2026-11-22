@@ -1,8 +1,6 @@
-use crate::cpu::{Outcome, REG_GP, REG_RA, REG_SP};
+use crate::cpu::Outcome;
 use crate::format;
-use crate::kernel::{
-    INITIAL_SP, Kernel, MODULE_RETURN_STUB, MODULE_RETURN_SYSCALL, SYSCALL, Syscall,
-};
+use crate::kernel::{Kernel, MODULE_RETURN_STUB, MODULE_RETURN_SYSCALL, SYSCALL, Syscall};
 use crate::{Cpu, Display, Ge, Memory, Mmio};
 
 const INSTRUCTIONS_PER_FRAME: u32 = 333_000_000 / 60;
@@ -21,14 +19,13 @@ impl Psp {
         let mut kernel = Kernel::new();
 
         let prx = format::executable(buffer);
-        let (pc, gp) = kernel.load_module(&prx, &mut mmio);
+        kernel.load_module(&prx, &mut mmio);
 
         // Return from the module entry point through an internal kernel syscall.
-        let mut cpu = Cpu::new(pc.into());
-        cpu.set_gpr(REG_GP, gp.into());
-        cpu.set_gpr(REG_SP, INITIAL_SP);
-        cpu.set_gpr(REG_RA, MODULE_RETURN_STUB);
         mmio.write32(MODULE_RETURN_STUB, (MODULE_RETURN_SYSCALL << 6) | SYSCALL);
+
+        let mut cpu = Cpu::new(0);
+        kernel.threads.schedule_next(&mut cpu);
 
         Self {
             mmio,

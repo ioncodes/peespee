@@ -16,7 +16,7 @@ impl<M: Memory> Syscall<'_, M> {
             self.set_result(self.arg(2));
             return;
         }
-        
+
         tracing::error!(
             handle = self.arg(0),
             data = format_args!("{:08X}", self.arg(1)),
