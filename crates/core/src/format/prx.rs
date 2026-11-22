@@ -153,6 +153,17 @@ impl Prx {
         })
     }
 
+    pub fn memory_range(&self) -> (Address, usize) {
+        let start = self.segments.iter().map(|s| s.address).min().unwrap_or(0);
+        let end = self
+            .segments
+            .iter()
+            .map(|s| s.address + s.memory_size as u32)
+            .max()
+            .unwrap_or(0);
+        (Address(start), (end - start) as usize)
+    }
+
     pub fn load_base(&self, requested: impl Into<Address>) -> Address {
         if self.relocatable {
             requested.into()

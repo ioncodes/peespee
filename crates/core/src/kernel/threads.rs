@@ -116,14 +116,14 @@ impl ThreadContext {
 
     pub fn restore(&self, cpu: &mut Cpu) {
         for (index, value) in self.registers.iter().enumerate() {
-            cpu.set_register(index as u8, *value);
+            cpu.set_gpr(index as u8, *value);
         }
         cpu.set_pc(self.pc);
     }
 
     pub fn save(&mut self, cpu: &Cpu) {
         for (index, value) in self.registers.iter_mut().enumerate() {
-            *value = cpu.register(index as u8);
+            *value = cpu.gpr(index as u8);
         }
         self.pc = cpu.pc();
     }

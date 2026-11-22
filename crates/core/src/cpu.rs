@@ -1,7 +1,8 @@
 pub mod decoder;
+mod fpu;
 mod interpreter;
 
-use crate::cpu::{decoder::Instruction, interpreter::Interpreter};
+use crate::cpu::interpreter::Interpreter;
 
 pub const REG_A0: u8 = 4;
 pub const REG_A1: u8 = 5;
@@ -22,6 +23,10 @@ pub struct Cpu {
     lo: u32,
     pc: u32,
     ll_bit: bool, // for LL and SC
+    interrupt_enable: bool,
+
+    fpu: fpu::Fpu,
+
     pub(crate) next_pc: u32,
 }
 
@@ -30,10 +35,12 @@ impl Cpu {
         Self {
             gprs: [0; 32],
             pc,
-            next_pc: pc.wrapping_add(4),
             hi: 0,
             lo: 0,
             ll_bit: false,
+            interrupt_enable: false,
+            fpu: fpu::Fpu::new(),
+            next_pc: pc.wrapping_add(4),
         }
     }
 
@@ -65,13 +72,21 @@ impl Cpu {
         self.next_pc = pc.wrapping_add(4);
     }
 
-    pub fn register(&self, index: u8) -> u32 {
+    pub fn gpr(&self, index: u8) -> u32 {
         self.gprs[index as usize]
     }
 
-    pub fn set_register(&mut self, index: u8, value: u32) {
+    pub fn set_gpr(&mut self, index: u8, value: u32) {
         if index != 0 {
             self.gprs[index as usize] = value;
         }
+    }
+
+    pub fn fpr(&self, index: u8) -> f32 {
+        self.fpu.fprs[index as usize]
+    }
+
+    pub fn set_fpr(&mut self, index: u8, value: f32) {
+        self.fpu.fprs[index as usize] = value;
     }
 }

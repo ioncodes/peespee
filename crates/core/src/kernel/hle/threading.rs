@@ -14,7 +14,7 @@ impl<M: Memory> Syscall<'_, M> {
             self.arg(1),
             self.arg(2) as u8,
             self.arg(3),
-            self.cpu.register(REG_GP),
+            self.cpu.gpr(REG_GP),
         );
         self.set_result(handle);
     }

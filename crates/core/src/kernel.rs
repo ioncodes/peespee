@@ -6,6 +6,10 @@ mod threads;
 
 use std::collections::BTreeMap;
 
+use crate::Memory;
+use crate::format::Prx;
+use crate::mmio::addr::Address;
+
 pub(crate) use syscalls::Syscall;
 
 use memory::MemoryManager;
@@ -38,6 +42,27 @@ impl Kernel {
             imports: Vec::new(),
             next_handle: ROOT_THREAD + 1,
         }
+    }
+
+    pub(crate) fn load_module(
+        &mut self,
+        prx: &Prx,
+        memory: &mut impl Memory,
+    ) -> (Address, Address) {
+        let handle = self.allocate_handle();
+        let (start, size) = prx.memory_range();
+        let base = if prx.relocatable {
+            self.memory
+                .alloc(handle, start.0 as usize + size, &prx.name)
+        } else {
+            self.memory.alloc_at(handle, start, size, &prx.name);
+            Address(0)
+        };
+
+        let pc = prx.load_into(memory, base);
+        let gp = base + Address(prx.gp);
+        self.link_imports(prx, base, memory);
+        (pc, gp)
     }
 
     fn allocate_handle(&mut self) -> u32 {

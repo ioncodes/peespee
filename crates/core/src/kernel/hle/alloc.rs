@@ -19,4 +19,10 @@ impl<M: Memory> Syscall<'_, M> {
         let addr = self.kernel.memory.address_of(self.arg(0));
         self.set_result(addr.into());
     }
+
+    // TODO: user partition specifically, should return contig. memory?
+    pub fn max_free_partition_memory(&mut self) {
+        let size = self.kernel.memory.available();
+        self.set_result(size as u32);
+    }
 }

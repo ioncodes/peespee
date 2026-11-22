@@ -18,7 +18,7 @@ pub(crate) struct Syscall<'a, M: Memory> {
 
 impl<M: Memory> Syscall<'_, M> {
     pub fn arg(&self, index: u8) -> u32 {
-        self.cpu.register(4 + index)
+        self.cpu.gpr(4 + index)
     }
 
     pub fn arg_as_str(&self, index: u8) -> String {
@@ -32,7 +32,7 @@ impl<M: Memory> Syscall<'_, M> {
     }
 
     pub fn set_result(&mut self, value: u32) {
-        self.cpu.set_register(2, value);
+        self.cpu.set_gpr(2, value);
     }
 
     pub(crate) fn dispatch(&mut self, code: u32) {
@@ -59,6 +59,7 @@ impl<M: Memory> Syscall<'_, M> {
             SCE_KERNEL_ALLOC_PARTITION_MEMORY => self.alloc_partition_memory(),
             SCE_KERNEL_FREE_PARTITION_MEMORY => self.free_partition_memory(),
             SCE_KERNEL_GET_BLOCK_HEAD_ADDR => self.get_block_address(),
+            SCE_KERNEL_MAX_FREE_MEM_SIZE => self.max_free_partition_memory(),
 
             // mutex
             SCE_KERNEL_CREATE_LW_MUTEX => self.create_user_mutex(),
@@ -101,7 +102,7 @@ impl<M: Memory> Syscall<'_, M> {
         // The module entry point returns its status in $v0.
         self.kernel
             .threads
-            .exit_current(self.cpu.register(2) as i32, self.cpu);
+            .exit_current(self.cpu.gpr(2) as i32, self.cpu);
     }
 }
 

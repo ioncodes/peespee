@@ -1,8 +1,8 @@
-use crate::cpu::REG_RA;
+use crate::{cpu::{REG_RA, fpu::Fpu}, mmio::addr};
 
 use super::decoder::{
-    ArithKind, BitfieldKind, BranchKind, FpuKind, Instruction, LoadStoreKind, LogicKind,
-    MuldivKind, Ops, PspDebugKind, ShiftKind, SystemKind, VfpuAluKind, VfpuMiscKind,
+    ArithKind, BitfieldKind, BranchKind, DebugKind, FpuKind, Instruction, LoadStoreKind, LogicKind,
+    MuldivKind, Ops, ShiftKind, SystemKind, VfpuAluKind, VfpuMiscKind,
 };
 
 pub(super) struct Interpreter<'a, M: crate::Memory> {
@@ -28,32 +28,30 @@ impl<M: crate::Memory> Interpreter<'_, M> {
 
 impl<M: crate::Memory> Ops for Interpreter<'_, M> {
     fn shift(&mut self, op: ShiftKind, instr: Instruction) {
-        let rt = self.cpu.register(instr.rt());
-        let rs = self.cpu.register(instr.rs());
+        let rt = self.cpu.gpr(instr.rt());
+        let rs = self.cpu.gpr(instr.rs());
 
         match op {
-            ShiftKind::Sll => self.cpu.set_register(instr.rd(), rt << instr.sa()),
-            ShiftKind::Srl => self.cpu.set_register(instr.rd(), rt >> instr.sa()),
-            ShiftKind::Sllv => self.cpu.set_register(instr.rd(), rt << (rs & 0x1F)),
-            ShiftKind::Srlv => self.cpu.set_register(instr.rd(), rt >> (rs & 0x1F)),
+            ShiftKind::Sll => self.cpu.set_gpr(instr.rd(), rt << instr.sa()),
+            ShiftKind::Srl => self.cpu.set_gpr(instr.rd(), rt >> instr.sa()),
+            ShiftKind::Sllv => self.cpu.set_gpr(instr.rd(), rt << (rs & 0x1F)),
+            ShiftKind::Srlv => self.cpu.set_gpr(instr.rd(), rt >> (rs & 0x1F)),
             ShiftKind::Rotr => self
                 .cpu
-                .set_register(instr.rd(), rt.rotate_right(instr.sa() as u32)),
+                .set_gpr(instr.rd(), rt.rotate_right(instr.sa() as u32)),
             ShiftKind::Sra => self
                 .cpu
-                .set_register(instr.rd(), ((rt as i32) >> instr.sa()) as u32),
-            ShiftKind::Rotrv => self
-                .cpu
-                .set_register(instr.rd(), rt.rotate_right(rs & 0x1F)),
+                .set_gpr(instr.rd(), ((rt as i32) >> instr.sa()) as u32),
+            ShiftKind::Rotrv => self.cpu.set_gpr(instr.rd(), rt.rotate_right(rs & 0x1F)),
             ShiftKind::Srav => self
                 .cpu
-                .set_register(instr.rd(), ((rt as i32) >> (rs & 0x1F)) as u32),
+                .set_gpr(instr.rd(), ((rt as i32) >> (rs & 0x1F)) as u32),
         }
     }
 
     fn arith(&mut self, op: ArithKind, instr: Instruction) {
-        let rs = self.cpu.register(instr.rs());
-        let rt = self.cpu.register(instr.rt());
+        let rs = self.cpu.gpr(instr.rs());
+        let rt = self.cpu.gpr(instr.rt());
 
         match op {
             ArithKind::Add => {
@@ -61,71 +59,71 @@ impl<M: crate::Memory> Ops for Interpreter<'_, M> {
                 if overflow {
                     self.overflow_exception(instr);
                 }
-                self.cpu.set_register(instr.rd(), value as u32)
+                self.cpu.set_gpr(instr.rd(), value as u32)
             }
             ArithKind::Addi => {
                 let (value, overflow) = (rs as i32).overflowing_add(instr.imm16());
                 if overflow {
                     self.overflow_exception(instr);
                 }
-                self.cpu.set_register(instr.rt(), value as u32)
+                self.cpu.set_gpr(instr.rt(), value as u32)
             }
-            ArithKind::Addu => self.cpu.set_register(instr.rd(), rs.wrapping_add(rt)),
+            ArithKind::Addu => self.cpu.set_gpr(instr.rd(), rs.wrapping_add(rt)),
             ArithKind::Addiu => self
                 .cpu
-                .set_register(instr.rt(), rs.wrapping_add(instr.imm16() as u32)),
+                .set_gpr(instr.rt(), rs.wrapping_add(instr.imm16() as u32)),
             ArithKind::Sub => {
                 let (value, overflow) = (rs as i32).overflowing_sub(rt as i32);
                 if overflow {
                     self.overflow_exception(instr);
                 }
-                self.cpu.set_register(instr.rd(), value as u32)
+                self.cpu.set_gpr(instr.rd(), value as u32)
             }
-            ArithKind::Subu => self.cpu.set_register(instr.rd(), rs.wrapping_sub(rt)),
+            ArithKind::Subu => self.cpu.set_gpr(instr.rd(), rs.wrapping_sub(rt)),
             ArithKind::Slt => self
                 .cpu
-                .set_register(instr.rd(), u32::from((rs as i32) < (rt as i32))),
+                .set_gpr(instr.rd(), u32::from((rs as i32) < (rt as i32))),
             ArithKind::Slti => self
                 .cpu
-                .set_register(instr.rt(), u32::from((rs as i32) < instr.imm16())),
-            ArithKind::Sltu => self.cpu.set_register(instr.rd(), u32::from(rs < rt)),
+                .set_gpr(instr.rt(), u32::from((rs as i32) < instr.imm16())),
+            ArithKind::Sltu => self.cpu.set_gpr(instr.rd(), u32::from(rs < rt)),
             ArithKind::Sltiu => self
                 .cpu
-                .set_register(instr.rt(), u32::from(rs < instr.imm16() as u32)),
+                .set_gpr(instr.rt(), u32::from(rs < instr.imm16() as u32)),
             ArithKind::Max => self
                 .cpu
-                .set_register(instr.rd(), (rs as i32).max(rt as i32) as u32),
+                .set_gpr(instr.rd(), (rs as i32).max(rt as i32) as u32),
             ArithKind::Min => self
                 .cpu
-                .set_register(instr.rd(), (rs as i32).min(rt as i32) as u32),
-            ArithKind::Movz if rt == 0 => self.cpu.set_register(instr.rd(), rs),
-            ArithKind::Movn if rt != 0 => self.cpu.set_register(instr.rd(), rs),
+                .set_gpr(instr.rd(), (rs as i32).min(rt as i32) as u32),
+            ArithKind::Movz if rt == 0 => self.cpu.set_gpr(instr.rd(), rs),
+            ArithKind::Movn if rt != 0 => self.cpu.set_gpr(instr.rd(), rs),
             ArithKind::Movz | ArithKind::Movn => {}
-            ArithKind::Clz => self.cpu.set_register(instr.rd(), rs.leading_zeros()),
-            ArithKind::Clo => self.cpu.set_register(instr.rd(), rs.leading_ones()),
+            ArithKind::Clz => self.cpu.set_gpr(instr.rd(), rs.leading_zeros()),
+            ArithKind::Clo => self.cpu.set_gpr(instr.rd(), rs.leading_ones()),
         }
     }
 
     fn logic(&mut self, op: LogicKind, instr: Instruction) {
-        let rs = self.cpu.register(instr.rs());
-        let rt = self.cpu.register(instr.rt());
+        let rs = self.cpu.gpr(instr.rs());
+        let rt = self.cpu.gpr(instr.rt());
         let uimm = instr.uimm() as u32;
 
         match op {
-            LogicKind::Lui => self.cpu.set_register(instr.rt(), instr.upper()),
-            LogicKind::And => self.cpu.set_register(instr.rd(), rs & rt),
-            LogicKind::Or => self.cpu.set_register(instr.rd(), rs | rt),
-            LogicKind::Xor => self.cpu.set_register(instr.rd(), rs ^ rt),
-            LogicKind::Nor => self.cpu.set_register(instr.rd(), !(rs | rt)),
-            LogicKind::Andi => self.cpu.set_register(instr.rt(), rs & uimm),
-            LogicKind::Ori => self.cpu.set_register(instr.rt(), rs | uimm),
-            LogicKind::Xori => self.cpu.set_register(instr.rt(), rs ^ uimm),
+            LogicKind::Lui => self.cpu.set_gpr(instr.rt(), instr.upper()),
+            LogicKind::And => self.cpu.set_gpr(instr.rd(), rs & rt),
+            LogicKind::Or => self.cpu.set_gpr(instr.rd(), rs | rt),
+            LogicKind::Xor => self.cpu.set_gpr(instr.rd(), rs ^ rt),
+            LogicKind::Nor => self.cpu.set_gpr(instr.rd(), !(rs | rt)),
+            LogicKind::Andi => self.cpu.set_gpr(instr.rt(), rs & uimm),
+            LogicKind::Ori => self.cpu.set_gpr(instr.rt(), rs | uimm),
+            LogicKind::Xori => self.cpu.set_gpr(instr.rt(), rs ^ uimm),
         }
     }
 
     fn muldiv(&mut self, op: MuldivKind, instr: Instruction) {
-        let rs = self.cpu.register(instr.rs());
-        let rt = self.cpu.register(instr.rt());
+        let rs = self.cpu.gpr(instr.rs());
+        let rt = self.cpu.gpr(instr.rt());
 
         match op {
             MuldivKind::Mult => {
@@ -178,35 +176,34 @@ impl<M: crate::Memory> Ops for Interpreter<'_, M> {
                 self.cpu.hi = (result >> 32) as u32;
                 self.cpu.lo = result as u32;
             }
-            MuldivKind::Mfhi => self.cpu.set_register(instr.rd(), self.cpu.hi),
-            MuldivKind::Mthi => self.cpu.hi = self.cpu.register(instr.rs()),
-            MuldivKind::Mflo => self.cpu.set_register(instr.rd(), self.cpu.lo),
-            MuldivKind::Mtlo => self.cpu.lo = self.cpu.register(instr.rs()),
+            MuldivKind::Mfhi => self.cpu.set_gpr(instr.rd(), self.cpu.hi),
+            MuldivKind::Mthi => self.cpu.hi = self.cpu.gpr(instr.rs()),
+            MuldivKind::Mflo => self.cpu.set_gpr(instr.rd(), self.cpu.lo),
+            MuldivKind::Mtlo => self.cpu.lo = self.cpu.gpr(instr.rs()),
         }
     }
 
     fn branch(&mut self, op: BranchKind, instr: Instruction) {
-        let rs = self.cpu.register(instr.rs());
-        let rt = self.cpu.register(instr.rt());
+        let rs = self.cpu.gpr(instr.rs());
+        let rt = self.cpu.gpr(instr.rt());
 
         if matches!(
             op,
             BranchKind::Bltzal | BranchKind::Bgezal | BranchKind::Bltzall | BranchKind::Bgezall
         ) {
-            self.cpu.set_register(REG_RA, self.cpu.pc.wrapping_add(4));
+            self.cpu.set_gpr(REG_RA, self.cpu.pc.wrapping_add(4));
         }
 
         match op {
-            BranchKind::Jr => self.jump(self.cpu.register(instr.rs())),
+            BranchKind::Jr => self.jump(self.cpu.gpr(instr.rs())),
             BranchKind::Jalr => {
-                let target = self.cpu.register(instr.rs());
-                self.cpu
-                    .set_register(instr.rd(), self.cpu.pc.wrapping_add(4));
+                let target = self.cpu.gpr(instr.rs());
+                self.cpu.set_gpr(instr.rd(), self.cpu.pc.wrapping_add(4));
                 self.jump(target);
             }
             BranchKind::J => self.jump((self.cpu.pc & 0xF0000000) | instr.target()),
             BranchKind::Jal => {
-                self.cpu.set_register(REG_RA, self.cpu.pc.wrapping_add(4));
+                self.cpu.set_gpr(REG_RA, self.cpu.pc.wrapping_add(4));
                 self.jump((self.cpu.pc & 0xF0000000) | instr.target());
             }
             BranchKind::Beq | BranchKind::Beql if rs == rt => {
@@ -251,47 +248,42 @@ impl<M: crate::Memory> Ops for Interpreter<'_, M> {
     fn system(&mut self, op: SystemKind, instr: Instruction) {
         match op {
             SystemKind::Syscall => self.outcome = super::Outcome::Syscall(instr.code()),
+            SystemKind::Mtic => self.cpu.interrupt_enable = self.cpu.gpr(instr.rt()) & 1 != 0,
+            SystemKind::Mfic => self.cpu.set_gpr(instr.rt(), self.cpu.interrupt_enable as u32),
             _ => todo!("{op:?} ({:08x})", instr.0),
         }
     }
 
     fn load_store(&mut self, op: LoadStoreKind, instr: Instruction) {
-        let va = self
-            .cpu
-            .register(instr.rs())
-            .wrapping_add_signed(instr.disp());
-        let rt = self.cpu.register(instr.rt());
+        let va = self.cpu.gpr(instr.rs()).wrapping_add_signed(instr.disp());
+        let rt = self.cpu.gpr(instr.rt());
 
         match op {
-            LoadStoreKind::Sb => self.mmio.write8(va, self.cpu.register(instr.rt()) as u8),
-            LoadStoreKind::Sh => self.mmio.write16(va, self.cpu.register(instr.rt()) as u16),
-            LoadStoreKind::Sw => self.mmio.write32(va, self.cpu.register(instr.rt())),
+            LoadStoreKind::Sb => self.mmio.write8(va, self.cpu.gpr(instr.rt()) as u8),
+            LoadStoreKind::Sh => self.mmio.write16(va, self.cpu.gpr(instr.rt()) as u16),
+            LoadStoreKind::Sw => self.mmio.write32(va, self.cpu.gpr(instr.rt())),
             LoadStoreKind::Lb => self
                 .cpu
-                .set_register(instr.rt(), self.mmio.read8(va) as i8 as i32 as u32),
+                .set_gpr(instr.rt(), self.mmio.read8(va) as i8 as i32 as u32),
             LoadStoreKind::Lh => self
                 .cpu
-                .set_register(instr.rt(), self.mmio.read16(va) as i16 as i32 as u32),
-            LoadStoreKind::Lw => self
-                .cpu
-                .set_register(instr.rt(), self.mmio.read32(va) as u32),
+                .set_gpr(instr.rt(), self.mmio.read16(va) as i16 as i32 as u32),
+            LoadStoreKind::Lw => self.cpu.set_gpr(instr.rt(), self.mmio.read32(va) as u32),
             LoadStoreKind::Lwl => {
                 let count = (va & 3) as usize + 1;
                 let mut bytes = rt.to_le_bytes();
                 self.mmio.read(va & !3, &mut bytes[4 - count..]);
-                self.cpu.set_register(instr.rt(), u32::from_le_bytes(bytes));
+                self.cpu.set_gpr(instr.rt(), u32::from_le_bytes(bytes));
             }
-            LoadStoreKind::Lbu => self
-                .cpu
-                .set_register(instr.rt(), u32::from(self.mmio.read8(va))),
+            LoadStoreKind::Lbu => self.cpu.set_gpr(instr.rt(), u32::from(self.mmio.read8(va))),
             LoadStoreKind::Lhu => self
                 .cpu
-                .set_register(instr.rt(), u32::from(self.mmio.read16(va))),
+                .set_gpr(instr.rt(), u32::from(self.mmio.read16(va))),
             LoadStoreKind::Lwr => {
                 let count = 4 - (va & 3) as usize;
                 let mut bytes = rt.to_le_bytes();
                 self.mmio.read(va, &mut bytes[..count]);
-                self.cpu.set_register(instr.rt(), u32::from_le_bytes(bytes));
+                self.cpu.set_gpr(instr.rt(), u32::from_le_bytes(bytes));
             }
             LoadStoreKind::Swl => {
                 let count = (va & 3) as usize + 1;
@@ -303,14 +295,14 @@ impl<M: crate::Memory> Ops for Interpreter<'_, M> {
             }
             LoadStoreKind::Ll => {
                 let value = self.mmio.read32(va);
-                self.cpu.set_register(instr.rt(), value);
+                self.cpu.set_gpr(instr.rt(), value);
                 self.cpu.ll_bit = true;
             }
             LoadStoreKind::Sc => {
                 if self.cpu.ll_bit {
                     self.mmio.write32(va, rt);
                 }
-                self.cpu.set_register(instr.rt(), self.cpu.ll_bit as u32);
+                self.cpu.set_gpr(instr.rt(), self.cpu.ll_bit as u32);
             }
         }
     }
@@ -318,51 +310,60 @@ impl<M: crate::Memory> Ops for Interpreter<'_, M> {
     fn bitfield(&mut self, op: BitfieldKind, instr: Instruction) {
         match op {
             BitfieldKind::Ext => {
-                let value = self.cpu.register(instr.rs());
+                let value = self.cpu.gpr(instr.rs());
                 self.cpu
-                    .set_register(instr.rt(), (value >> instr.pos()) & instr.ext_mask())
+                    .set_gpr(instr.rt(), (value >> instr.pos()) & instr.ext_mask())
             }
             BitfieldKind::Ins => {
-                let value = self.cpu.register(instr.rs());
-                let target = self.cpu.register(instr.rt());
+                let value = self.cpu.gpr(instr.rs());
+                let target = self.cpu.gpr(instr.rt());
                 let mask = instr.ins_mask();
-                self.cpu.set_register(
+                self.cpu.set_gpr(
                     instr.rt(),
                     (target & !mask) | ((value << instr.pos()) & mask),
                 )
             }
             BitfieldKind::Seb => {
-                let value = self.cpu.register(instr.rt());
-                self.cpu.set_register(instr.rd(), value as i8 as i32 as u32)
+                let value = self.cpu.gpr(instr.rt());
+                self.cpu.set_gpr(instr.rd(), value as i8 as i32 as u32)
             }
             BitfieldKind::Seh => {
-                let value = self.cpu.register(instr.rt());
-                self.cpu
-                    .set_register(instr.rd(), value as i16 as i32 as u32)
+                let value = self.cpu.gpr(instr.rt());
+                self.cpu.set_gpr(instr.rd(), value as i16 as i32 as u32)
             }
             BitfieldKind::Wsbh => {
-                let value = self.cpu.register(instr.rt());
-                self.cpu.set_register(
+                let value = self.cpu.gpr(instr.rt());
+                self.cpu.set_gpr(
                     instr.rd(),
                     ((value & 0x00FF_00FF) << 8) | ((value >> 8) & 0x00FF_00FF),
                 )
             }
             BitfieldKind::Wsbw => {
-                let value = self.cpu.register(instr.rt());
-                self.cpu.set_register(instr.rd(), value.swap_bytes())
+                let value = self.cpu.gpr(instr.rt());
+                self.cpu.set_gpr(instr.rd(), value.swap_bytes())
             }
             BitfieldKind::Bitrev => {
-                let value = self.cpu.register(instr.rt());
-                self.cpu.set_register(instr.rd(), value.reverse_bits())
+                let value = self.cpu.gpr(instr.rt());
+                self.cpu.set_gpr(instr.rd(), value.reverse_bits())
             }
         }
     }
 
     fn fpu(&mut self, op: FpuKind, instr: Instruction) {
-        todo!("{op:?} ({:08x})", instr.0)
+        match op {
+            FpuKind::Swc1 => {
+                let addr = self.cpu.gpr(instr.base()).wrapping_add_signed(instr.offset());
+                self.mmio.write32(addr, self.cpu.fpr(instr.ft()) as u32);
+            }
+            FpuKind::Lwc1 => {
+                let addr = self.cpu.gpr(instr.base()).wrapping_add_signed(instr.offset());
+                self.cpu.set_fpr(instr.ft(), self.mmio.read32(addr) as f32);
+            }
+            _ => todo!("{op:?} ({:08x})", instr.0),
+        }
     }
 
-    fn psp_debug(&mut self, op: PspDebugKind, instr: Instruction) {
+    fn debug(&mut self, op: DebugKind, instr: Instruction) {
         todo!("{op:?} ({:08x})", instr.0)
     }
 
