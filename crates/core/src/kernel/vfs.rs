@@ -1,8 +1,8 @@
 use std::collections::HashMap;
-use std::io::{ErrorKind, Read, Write};
+use std::io::{ErrorKind, Read, Seek, Write};
 use std::path::PathBuf;
 
-use crate::kernel::hle::io::SCE_ERROR_ERRNO_ENOENT;
+use crate::kernel::hle::io::{SCE_ERROR_ERRNO_ENOENT, SCE_KERNEL_ERROR_BADF};
 
 const SCE_O_RDONLY: u32 = 0x0001;
 const SCE_O_WRONLY: u32 = 0x0002;
@@ -54,11 +54,21 @@ impl Vfs {
             return SCE_ERROR_ERRNO_ENOENT;
         };
 
-        let fd = self.next_fd;
-        self.next_fd += 1;
-
+        let fd = self.insert(file);
         tracing::info!(fd, path = %resolved, "opening file");
-        self.fds.insert(fd, file);
+
+        fd
+    }
+
+    pub fn open_directory(&mut self, path: &str) -> u32 {
+        let resolved = self.resolve(path);
+        if !self.is_directory(&resolved) {
+            tracing::warn!(path = %resolved, "directory does not exist");
+            return SCE_ERROR_ERRNO_ENOENT;
+        }
+
+        let fd = self.insert(OpenFile::Directory);
+        tracing::info!(fd, path = %resolved, "opening directory");
 
         fd
     }
@@ -69,6 +79,44 @@ impl Vfs {
 
     pub fn write(&mut self, fd: u32, data: &[u8]) -> usize {
         self.fds.get_mut(&fd).unwrap().write(data)
+    }
+
+    pub fn cwd(&mut self, path: &str) -> u32 {
+        let resolved = self.resolve(path);
+        if !self.is_directory(&resolved) {
+            return SCE_ERROR_ERRNO_ENOENT;
+        }
+
+        self.cwd = resolved;
+        0
+    }
+
+    pub fn close(&mut self, fd: u32) -> u32 {
+        if self.fds.remove(&fd).is_some() {
+            0
+        } else {
+            SCE_KERNEL_ERROR_BADF
+        }
+    }
+
+    pub fn seek(&mut self, fd: u32, offset: i32, whence: u32) -> u32 {
+        if let Some(file) = self.fds.get_mut(&fd) {
+            file.seek(offset, whence)
+        } else {
+            SCE_KERNEL_ERROR_BADF
+        }
+    }
+
+    fn insert(&mut self, file: OpenFile) -> u32 {
+        let fd = self.next_fd;
+        self.next_fd += 1;
+        self.fds.insert(fd, file);
+        fd
+    }
+
+    fn is_directory(&self, resolved: &str) -> bool {
+        self.find_handler(resolved)
+            .is_some_and(|(handler, rel)| handler.is_directory(rel))
     }
 
     fn resolve(&self, path: &str) -> String {
@@ -152,15 +200,21 @@ impl VfsHandler for HostFileSystem {
             Err(error) => panic!("failed to open {path} with flags {flags:#010X}: {error}"),
         }
     }
+
+    fn is_directory(&self, path: &str) -> bool {
+        self.root.join(path).is_dir()
+    }
 }
 
 trait VfsHandler {
     fn open(&self, path: &str, flags: u32) -> Option<OpenFile>;
+    fn is_directory(&self, path: &str) -> bool;
 }
 
 enum OpenFile {
     Host(std::fs::File),
     Virt(std::io::Cursor<Vec<u8>>),
+    Directory,
 }
 
 impl OpenFile {
@@ -168,6 +222,7 @@ impl OpenFile {
         match self {
             Self::Host(file) => file.read(buffer).unwrap(),
             Self::Virt(cursor) => unimplemented!(),
+            Self::Directory => unimplemented!("sceIoRead on a directory descriptor"),
         }
     }
 
@@ -178,6 +233,20 @@ impl OpenFile {
                 data.len()
             }
             Self::Virt(cursor) => unimplemented!(),
+            Self::Directory => unimplemented!("sceIoWrite on a directory descriptor"),
+        }
+    }
+
+    fn seek(&mut self, offset: i32, whence: u32) -> u32 {
+        match self {
+            Self::Host(file) => match whence {
+                0 => file.seek(std::io::SeekFrom::Start(offset as u64)).unwrap() as u32,
+                1 => file.seek(std::io::SeekFrom::Current(offset as i64)).unwrap() as u32,
+                2 => file.seek(std::io::SeekFrom::End(offset as i64)).unwrap() as u32,
+                _ => unimplemented!("sceIoLseek with whence {whence}"),
+            },
+            Self::Virt(cursor) => unimplemented!(),
+            Self::Directory => unimplemented!("sceIoLseek on a directory descriptor"),
         }
     }
 }

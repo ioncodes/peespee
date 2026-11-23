@@ -361,14 +361,82 @@ impl<M: crate::Memory> Ops for Interpreter<'_, M> {
                     .cpu
                     .gpr(instr.base())
                     .wrapping_add_signed(instr.offset());
-                self.mmio.write32(addr, self.cpu.fpr(instr.ft()) as u32);
+                self.mmio.write32(addr, self.cpu.fpr(instr.ft()));
             }
             FpuKind::Lwc1 => {
                 let addr = self
                     .cpu
                     .gpr(instr.base())
                     .wrapping_add_signed(instr.offset());
-                self.cpu.set_fpr(instr.ft(), self.mmio.read32(addr) as f32);
+                self.cpu.set_fpr(instr.ft(), self.mmio.read32(addr));
+            }
+            FpuKind::Mfc1 => {
+                let value = self.cpu.fpr(instr.fs());
+                self.cpu.set_gpr(instr.rt(), value);
+            }
+            FpuKind::Mtc1 => {
+                let value = self.cpu.gpr(instr.rt());
+                self.cpu.set_fpr(instr.fs(), value);
+            }
+            FpuKind::MovS => {
+                let value = self.cpu.fpr(instr.fs());
+                self.cpu.set_fpr(instr.fd(), value);
+            }
+            FpuKind::SubS => {
+                let fs = f32::from_bits(self.cpu.fpr(instr.fs()));
+                let ft = f32::from_bits(self.cpu.fpr(instr.ft()));
+                self.cpu.set_fpr(instr.fd(), (fs - ft).to_bits());
+            }
+            FpuKind::AddS => {
+                let fs = f32::from_bits(self.cpu.fpr(instr.fs()));
+                let ft = f32::from_bits(self.cpu.fpr(instr.ft()));
+                self.cpu.set_fpr(instr.fd(), (fs + ft).to_bits());
+            }
+            FpuKind::MulS => {
+                let fs = f32::from_bits(self.cpu.fpr(instr.fs()));
+                let ft = f32::from_bits(self.cpu.fpr(instr.ft()));
+                self.cpu.set_fpr(instr.fd(), (fs * ft).to_bits());
+            }
+            FpuKind::DivS => {
+                let fs = f32::from_bits(self.cpu.fpr(instr.fs()));
+                let ft = f32::from_bits(self.cpu.fpr(instr.ft()));
+                self.cpu.set_fpr(instr.fd(), (fs / ft).to_bits());
+            }
+            FpuKind::SqrtS => {
+                let value = f32::from_bits(self.cpu.fpr(instr.fs())).sqrt();
+                self.cpu.set_fpr(instr.fd(), value.to_bits());
+            }
+            FpuKind::AbsS => {
+                let value = f32::from_bits(self.cpu.fpr(instr.fs())).abs();
+                self.cpu.set_fpr(instr.fd(), value.to_bits());
+            }
+            FpuKind::NegS => {
+                let value = -f32::from_bits(self.cpu.fpr(instr.fs()));
+                self.cpu.set_fpr(instr.fd(), value.to_bits());
+            }
+            FpuKind::CvtSW => {
+                let value = self.cpu.fpr(instr.fs()) as i32 as f32;
+                self.cpu.set_fpr(instr.fd(), value.to_bits());
+            }
+            FpuKind::RoundWS => {
+                let value = f32::from_bits(self.cpu.fpr(instr.fs())).round_ties_even();
+                self.cpu.set_fpr(instr.fd(), value as i32 as u32);
+            }
+            FpuKind::TruncWS => {
+                let value = f32::from_bits(self.cpu.fpr(instr.fs())).trunc();
+                self.cpu.set_fpr(instr.fd(), value as i32 as u32);
+            }
+            FpuKind::CeilWS => {
+                let value = f32::from_bits(self.cpu.fpr(instr.fs())).ceil();
+                self.cpu.set_fpr(instr.fd(), value as i32 as u32);
+            }
+            FpuKind::FloorWS => {
+                let value = f32::from_bits(self.cpu.fpr(instr.fs())).floor();
+                self.cpu.set_fpr(instr.fd(), value as i32 as u32);
+            }
+            FpuKind::CvtWS => {
+                let value = f32::from_bits(self.cpu.fpr(instr.fs())).round_ties_even();
+                self.cpu.set_fpr(instr.fd(), value as i32 as u32);
             }
             _ => todo!("{op:?} ({:08x})", instr.0),
         }

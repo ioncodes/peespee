@@ -96,7 +96,12 @@ impl<M: Memory> Syscall<'_, M> {
             SCE_IO_WRITE => self.write_io(),
             SCE_IO_READ => self.read_io(),
             SCE_IO_OPEN => self.open_io(),
+            SCE_IO_DOPEN => self.open_directory(),
+            SCE_IO_CLOSE => self.close_io(),
+            SCE_IO_DCLOSE => self.close_io(),
             SCE_IO_DEVCTL => self.device_control(),
+            SCE_IO_CHDIR => self.change_directory(),
+            SCE_IO_LSEEK32 => self.seek_io(),
 
             // ge
             SCE_GE_EDRAM_GET_ADDR => self.get_edram_addr(),

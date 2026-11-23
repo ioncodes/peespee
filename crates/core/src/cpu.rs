@@ -82,11 +82,11 @@ impl Cpu {
         }
     }
 
-    pub fn fpr(&self, index: u8) -> f32 {
+    pub fn fpr(&self, index: u8) -> u32 {
         self.fpu.fprs[index as usize]
     }
 
-    pub fn set_fpr(&mut self, index: u8, value: f32) {
+    pub fn set_fpr(&mut self, index: u8, value: u32) {
         self.fpu.fprs[index as usize] = value;
     }
 }
