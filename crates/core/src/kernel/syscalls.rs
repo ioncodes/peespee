@@ -113,6 +113,9 @@ impl<M: Memory> Syscall<'_, M> {
             // util
             SCE_UTILITY_GET_SYSTEM_PARAM_INT => self.get_system_parameter(),
 
+            // libc
+            SCE_KERNEL_LIBC_GETTIMEOFDAY => self.get_time_of_day(),
+
             nid => {
                 let name = nids::name(nid).unwrap_or("???");
                 tracing::error!("Unimplemented import {nid:08X} [{name}]");

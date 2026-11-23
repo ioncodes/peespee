@@ -7,3 +7,4 @@ pub(crate) mod stdio;
 pub(crate) mod sync;
 pub(crate) mod threading;
 pub(crate) mod util;
+pub(crate) mod libc;

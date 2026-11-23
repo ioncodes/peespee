@@ -359,15 +359,15 @@ impl<M: crate::Memory> Ops for Interpreter<'_, M> {
             FpuKind::Swc1 => {
                 let addr = self
                     .cpu
-                    .gpr(instr.base())
-                    .wrapping_add_signed(instr.offset());
+                    .gpr(instr.rs())
+                    .wrapping_add_signed(instr.disp());
                 self.mmio.write32(addr, self.cpu.fpr(instr.ft()));
             }
             FpuKind::Lwc1 => {
                 let addr = self
                     .cpu
-                    .gpr(instr.base())
-                    .wrapping_add_signed(instr.offset());
+                    .gpr(instr.rs())
+                    .wrapping_add_signed(instr.disp());
                 self.cpu.set_fpr(instr.ft(), self.mmio.read32(addr));
             }
             FpuKind::Mfc1 => {
