@@ -11,11 +11,12 @@ fn main() {
         .init();
 
     let path = std::env::args().nth(1).expect("No path provided");
+    let path = std::path::PathBuf::from(path);
     let buffer = std::fs::read(&path).expect("Failed to read file");
 
     let event_loop = winit::event_loop::EventLoop::new().expect("Failed to create event loop");
     event_loop.set_control_flow(winit::event_loop::ControlFlow::Poll);
     event_loop
-        .run_app(&mut app::Emulator::new(&buffer))
+        .run_app(&mut app::Emulator::new(&buffer, &path))
         .expect("Event loop failed");
 }

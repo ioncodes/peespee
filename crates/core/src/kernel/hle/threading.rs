@@ -1,9 +1,7 @@
 use crate::Memory;
-use crate::cpu::{REG_A0, REG_A1, REG_GP, REG_SP};
+use crate::cpu::REG_GP;
 use crate::kernel::Syscall;
 use crate::kernel::threads::Thread;
-
-const STACK_ALIGNMENT: u32 = 16;
 
 impl<M: Memory> Syscall<'_, M> {
     pub fn create_thread(&mut self) {
@@ -36,12 +34,7 @@ impl<M: Memory> Syscall<'_, M> {
         self.mmio.read(arg_addr, &mut arguments);
 
         let thread = &mut self.kernel.threads[handle];
-        let sp = (thread.context.registers[REG_SP as usize] - arg_size) & !(STACK_ALIGNMENT - 1);
-        self.mmio.write(sp, &arguments);
-
-        thread.context.registers[REG_A0 as usize] = arg_size;
-        thread.context.registers[REG_A1 as usize] = sp;
-        thread.context.registers[REG_SP as usize] = sp;
+        thread.push_arguments(&arguments, self.mmio);
         thread.ready = true;
         tracing::info!(thread = %thread.name, "thread started");
 

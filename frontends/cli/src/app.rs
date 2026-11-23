@@ -1,5 +1,6 @@
 use core::Psp;
 use core::display::{DISPLAY_HEIGHT, DISPLAY_WIDTH};
+use std::path::Path;
 use std::sync::Arc;
 
 use winit::application::ApplicationHandler;
@@ -14,9 +15,9 @@ pub struct Emulator {
 }
 
 impl Emulator {
-    pub fn new(executable: &[u8]) -> Self {
+    pub fn new(executable: &[u8], path: &Path) -> Self {
         Self {
-            psp: Psp::new(executable),
+            psp: Psp::new(executable, path),
             frontend: None,
         }
     }

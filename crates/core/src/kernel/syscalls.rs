@@ -42,6 +42,12 @@ impl<M: Memory> Syscall<'_, M> {
         String::from_utf8_lossy(&buffer).into_owned()
     }
 
+    pub fn arg_as_bytes(&self, index: u8, len: usize) -> Vec<u8> {
+        let mut buffer = vec![0u8; len];
+        self.mmio.read(self.arg(index), &mut buffer);
+        buffer
+    }
+
     pub fn set_result(&mut self, value: u32) {
         self.cpu.set_gpr(2, value);
     }
@@ -88,6 +94,7 @@ impl<M: Memory> Syscall<'_, M> {
 
             // io
             SCE_IO_WRITE => self.write_io(),
+            SCE_IO_READ => self.read_io(),
             SCE_IO_OPEN => self.open_io(),
             SCE_IO_DEVCTL => self.device_control(),
 

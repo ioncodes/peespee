@@ -1,13 +1,12 @@
 use crate::{Memory, kernel::Syscall};
 
+pub const SCE_ERROR_ERRNO_ENOENT: u32 = 0x80010002;
+
 impl<M: Memory> Syscall<'_, M> {
     pub fn open_io(&mut self) {
-        tracing::error!(
-            path = self.arg_as_cstr(0),
-            flags = format_args!("{:08X}", self.arg(1)),
-            "sceIoOpen called"
-        );
-        self.set_result(0);
+        let path = self.arg_as_cstr(0);
+        let fd = self.kernel.vfs.open(&path); // fd or error code
+        self.set_result(fd);
     }
 
     pub fn write_io(&mut self) {
@@ -17,13 +16,18 @@ impl<M: Memory> Syscall<'_, M> {
             return;
         }
 
-        tracing::error!(
-            handle = self.arg(0),
-            data = format_args!("{:08X}", self.arg(1)),
-            size = self.arg(2),
-            "sceIoWrite called"
+        self.kernel.vfs.write(
+            self.arg(0) as u32,
+            &self.arg_as_bytes(1, self.arg(2) as usize),
         );
+        self.set_result(self.arg(2));
+    }
 
+    pub fn read_io(&mut self) {
+        let fd = self.arg(0) as u32;
+        self.kernel.vfs.read(fd).unwrap();
+        self.mmio
+            .write(self.arg(1), &self.arg_as_bytes(1, self.arg(2) as usize));
         self.set_result(self.arg(2));
     }
 

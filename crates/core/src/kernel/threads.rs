@@ -1,12 +1,13 @@
 use std::collections::BTreeMap;
 use std::ops::{Index, IndexMut};
 
-use crate::Cpu;
-use crate::cpu::{REG_GP, REG_RA, REG_SP};
+use crate::cpu::{REG_A0, REG_A1, REG_GP, REG_RA, REG_SP};
+use crate::{Cpu, Memory};
 
 use super::MODULE_RETURN_STUB;
 
 pub(super) const ROOT_THREAD: u32 = 0;
+const STACK_ALIGNMENT: u32 = 16;
 
 pub(crate) struct ThreadManager {
     threads: BTreeMap<u32, Thread>,
@@ -104,6 +105,16 @@ impl Thread {
             ready: false,
             stack,
         }
+    }
+
+    pub fn push_arguments(&mut self, arguments: &[u8], memory: &mut impl Memory) {
+        let arg_size = arguments.len() as u32;
+        let sp = (self.context.registers[REG_SP as usize] - arg_size) & !(STACK_ALIGNMENT - 1);
+        memory.write(sp, arguments);
+
+        self.context.registers[REG_A0 as usize] = arg_size;
+        self.context.registers[REG_A1 as usize] = sp;
+        self.context.registers[REG_SP as usize] = sp;
     }
 }
 

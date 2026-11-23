@@ -3,8 +3,10 @@ mod memory;
 mod nids;
 mod syscalls;
 mod threads;
+mod vfs;
 
 use std::collections::BTreeMap;
+use std::path::Path;
 
 use crate::Memory;
 use crate::cpu::REG_GP;
@@ -15,6 +17,7 @@ pub(crate) use syscalls::Syscall;
 
 use memory::MemoryManager;
 use threads::{Callback, ROOT_THREAD, ThreadManager};
+use vfs::Vfs;
 
 const ROOT_STACK_SIZE: u32 = 0x4_0000;
 
@@ -27,6 +30,8 @@ pub(crate) const SYSCALL: u32 = 0x0000_000C;
 pub(crate) struct Kernel {
     pub(crate) threads: ThreadManager,
     memory: MemoryManager,
+    vfs: Vfs,
+
     callbacks: BTreeMap<u32, Callback>,
     exit_callback: Option<u32>,
     imports: Vec<u32>,
@@ -43,6 +48,7 @@ impl Kernel {
         Self {
             threads: ThreadManager::new(root_stack, root_stack_top.into()),
             memory,
+            vfs: Vfs::new(),
             callbacks: BTreeMap::new(),
             exit_callback: None,
             imports: Vec::new(),
@@ -50,7 +56,7 @@ impl Kernel {
         }
     }
 
-    pub(crate) fn load_module(&mut self, prx: &Prx, memory: &mut impl Memory) {
+    pub(crate) fn load_module(&mut self, prx: &Prx, path: &Path, memory: &mut impl Memory) {
         let handle = self.allocate_handle();
         let (start, size) = prx.memory_range();
         let base = if prx.relocatable {
@@ -68,6 +74,14 @@ impl Kernel {
         let root_thread = &mut self.threads[ROOT_THREAD];
         root_thread.context.pc = pc.into();
         root_thread.context.registers[REG_GP as usize] = gp.into();
+
+        let argument = format!("{}\0", path.to_str().unwrap());
+        root_thread.push_arguments(argument.as_bytes(), memory);
+    }
+
+    pub(crate) fn insert_game(&mut self, path: &Path) {
+        self.vfs
+            .mount_game_folder(path.parent().unwrap().to_path_buf());
     }
 
     fn allocate_handle(&mut self) -> u32 {
