@@ -1,12 +1,19 @@
 use std::collections::HashMap;
+use std::io::{ErrorKind, Read, Write};
 use std::path::PathBuf;
 
 use crate::kernel::hle::io::SCE_ERROR_ERRNO_ENOENT;
 
+const SCE_O_RDONLY: u32 = 0x0001;
+const SCE_O_WRONLY: u32 = 0x0002;
+const SCE_O_APPEND: u32 = 0x0100;
+const SCE_O_CREAT: u32 = 0x0200;
+const SCE_O_TRUNC: u32 = 0x0400;
+
 pub struct Vfs {
     handlers: HashMap<String, Box<dyn VfsHandler>>,
     cwd: String,
-    fds: HashMap<u32, String>,
+    fds: HashMap<u32, OpenFile>,
     next_fd: u32,
 }
 
@@ -20,7 +27,7 @@ impl Vfs {
         }
     }
 
-    pub fn mount_game_folder(&mut self, game_path: PathBuf) {
+    pub fn mount_game_folder(&mut self, game_path: PathBuf) -> &str {
         let name = game_path
             .file_name()
             .and_then(|name| name.to_str())
@@ -32,46 +39,36 @@ impl Vfs {
             .insert(cwd.clone(), Box::new(HostFileSystem::new(game_path)));
 
         self.cwd = cwd;
+        &self.cwd
     }
 
-    pub fn open(&mut self, path: &str) -> u32 {
+    pub fn open(&mut self, path: &str, flags: u32) -> u32 {
         let resolved = self.resolve(path);
-        let handler = self.find_handler(&resolved);
-
-        if handler.is_none() {
+        let Some((handler, rel)) = self.find_handler(&resolved) else {
             tracing::error!(path = %resolved, "file not found");
             return SCE_ERROR_ERRNO_ENOENT;
-        }
+        };
 
-        let (handler, rel) = handler.unwrap();
-        if !handler.exists(rel) {
+        let Some(file) = handler.open(rel, flags) else {
             tracing::warn!(path = %resolved, "file does not exist");
             return SCE_ERROR_ERRNO_ENOENT;
-        }
+        };
 
         let fd = self.next_fd;
         self.next_fd += 1;
 
         tracing::info!(fd, path = %resolved, "opening file");
-        self.fds.insert(fd, resolved);
+        self.fds.insert(fd, file);
 
         fd
     }
 
-    pub fn read(&self, fd: u32) -> Option<Vec<u8>> {
-        let path = self.fds.get(&fd)?;
-        let (handler, rel) = self.find_handler(path)?;
-        handler.read(rel)
+    pub fn read(&mut self, fd: u32, buffer: &mut [u8]) -> usize {
+        self.fds.get_mut(&fd).unwrap().read(buffer)
     }
 
-    pub fn write(&mut self, fd: u32, data: &[u8]) -> bool {
-        let Some(path) = self.fds.get(&fd).cloned() else {
-            return false;
-        };
-        let Some((handler, rel)) = self.find_handler_mut(&path) else {
-            return false;
-        };
-        handler.write(rel, data)
+    pub fn write(&mut self, fd: u32, data: &[u8]) -> usize {
+        self.fds.get_mut(&fd).unwrap().write(data)
     }
 
     fn resolve(&self, path: &str) -> String {
@@ -113,20 +110,6 @@ impl Vfs {
             .max_by_key(|(len, _, _)| *len)
             .map(|(_, handler, rel)| (handler, rel))
     }
-
-    fn find_handler_mut<'a>(
-        &'a mut self,
-        path: &'a str,
-    ) -> Option<(&'a mut dyn VfsHandler, &'a str)> {
-        self.handlers
-            .iter_mut()
-            .filter_map(|(mount, handler)| {
-                let rel = strip_mount(path, mount)?;
-                Some((mount.len(), handler.as_mut(), rel))
-            })
-            .max_by_key(|(len, _, _)| *len)
-            .map(|(_, handler, rel)| (handler as &mut dyn VfsHandler, rel))
-    }
 }
 
 fn strip_mount<'a>(path: &'a str, mount: &str) -> Option<&'a str> {
@@ -149,21 +132,52 @@ impl HostFileSystem {
 }
 
 impl VfsHandler for HostFileSystem {
-    fn exists(&self, path: &str) -> bool {
-        self.root.join(path).exists()
-    }
+    fn open(&self, path: &str, flags: u32) -> Option<OpenFile> {
+        let supported = SCE_O_RDONLY | SCE_O_WRONLY | SCE_O_APPEND | SCE_O_CREAT | SCE_O_TRUNC;
+        if flags & !supported != 0 {
+            unimplemented!("sceIoOpen flags {flags:#010X} for {path}");
+        }
 
-    fn read(&self, path: &str) -> Option<Vec<u8>> {
-        std::fs::read(self.root.join(path)).ok()
-    }
+        let file = std::fs::OpenOptions::new()
+            .read(flags & SCE_O_RDONLY != 0)
+            .write(flags & SCE_O_WRONLY != 0)
+            .append(flags & SCE_O_APPEND != 0)
+            .create(flags & SCE_O_CREAT != 0)
+            .truncate(flags & SCE_O_TRUNC != 0)
+            .open(self.root.join(path));
 
-    fn write(&mut self, path: &str, data: &[u8]) -> bool {
-        std::fs::write(self.root.join(path), data).is_ok()
+        match file {
+            Ok(file) => Some(OpenFile::Host(file)),
+            Err(error) if error.kind() == ErrorKind::NotFound => None,
+            Err(error) => panic!("failed to open {path} with flags {flags:#010X}: {error}"),
+        }
     }
 }
 
 trait VfsHandler {
-    fn exists(&self, path: &str) -> bool;
-    fn read(&self, path: &str) -> Option<Vec<u8>>;
-    fn write(&mut self, path: &str, data: &[u8]) -> bool;
+    fn open(&self, path: &str, flags: u32) -> Option<OpenFile>;
+}
+
+enum OpenFile {
+    Host(std::fs::File),
+    Virt(std::io::Cursor<Vec<u8>>),
+}
+
+impl OpenFile {
+    fn read(&mut self, buffer: &mut [u8]) -> usize {
+        match self {
+            Self::Host(file) => file.read(buffer).unwrap(),
+            Self::Virt(cursor) => unimplemented!(),
+        }
+    }
+
+    fn write(&mut self, data: &[u8]) -> usize {
+        match self {
+            Self::Host(file) => {
+                file.write_all(data).unwrap();
+                data.len()
+            }
+            Self::Virt(cursor) => unimplemented!(),
+        }
+    }
 }

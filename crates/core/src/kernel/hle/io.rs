@@ -5,7 +5,7 @@ pub const SCE_ERROR_ERRNO_ENOENT: u32 = 0x80010002;
 impl<M: Memory> Syscall<'_, M> {
     pub fn open_io(&mut self) {
         let path = self.arg_as_cstr(0);
-        let fd = self.kernel.vfs.open(&path); // fd or error code
+        let fd = self.kernel.vfs.open(&path, self.arg(1)); // fd or error code
         self.set_result(fd);
     }
 
@@ -16,19 +16,16 @@ impl<M: Memory> Syscall<'_, M> {
             return;
         }
 
-        self.kernel.vfs.write(
-            self.arg(0) as u32,
-            &self.arg_as_bytes(1, self.arg(2) as usize),
-        );
-        self.set_result(self.arg(2));
+        let data = self.arg_as_bytes(1, self.arg(2) as usize);
+        let size = self.kernel.vfs.write(self.arg(0), &data);
+        self.set_result(size as u32);
     }
 
     pub fn read_io(&mut self) {
-        let fd = self.arg(0) as u32;
-        self.kernel.vfs.read(fd).unwrap();
-        self.mmio
-            .write(self.arg(1), &self.arg_as_bytes(1, self.arg(2) as usize));
-        self.set_result(self.arg(2));
+        let mut buffer = vec![0; self.arg(2) as usize];
+        let size = self.kernel.vfs.read(self.arg(0), &mut buffer);
+        self.mmio.write(self.arg(1), &buffer[..size]);
+        self.set_result(size as u32);
     }
 
     pub fn device_control(&mut self) {

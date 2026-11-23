@@ -19,10 +19,10 @@ impl Psp {
     pub fn new(buffer: &[u8], path: &Path) -> Self {
         let mut mmio = Mmio::new();
         let mut kernel = Kernel::new();
-        kernel.insert_game(path);
+        let module_path = kernel.insert_game(path);
 
         let prx = format::executable(buffer);
-        kernel.load_module(&prx, path, &mut mmio);
+        kernel.load_module(&prx, &module_path, &mut mmio);
 
         // Return from the module entry point through an internal kernel syscall.
         mmio.write32(MODULE_RETURN_STUB, (MODULE_RETURN_SYSCALL << 6) | SYSCALL);

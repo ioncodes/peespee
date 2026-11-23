@@ -56,7 +56,7 @@ impl Kernel {
         }
     }
 
-    pub(crate) fn load_module(&mut self, prx: &Prx, path: &Path, memory: &mut impl Memory) {
+    pub(crate) fn load_module(&mut self, prx: &Prx, path: &str, memory: &mut impl Memory) {
         let handle = self.allocate_handle();
         let (start, size) = prx.memory_range();
         let base = if prx.relocatable {
@@ -75,13 +75,19 @@ impl Kernel {
         root_thread.context.pc = pc.into();
         root_thread.context.registers[REG_GP as usize] = gp.into();
 
-        let argument = format!("{}\0", path.to_str().unwrap());
+        let argument = format!("{path}\0");
         root_thread.push_arguments(argument.as_bytes(), memory);
     }
 
-    pub(crate) fn insert_game(&mut self, path: &Path) {
-        self.vfs
+    pub(crate) fn insert_game(&mut self, path: &Path) -> String {
+        let path = std::path::absolute(path).unwrap();
+        let game_folder = self
+            .vfs
             .mount_game_folder(path.parent().unwrap().to_path_buf());
+        format!(
+            "{game_folder}/{}",
+            path.file_name().unwrap().to_str().unwrap()
+        )
     }
 
     fn allocate_handle(&mut self) -> u32 {
