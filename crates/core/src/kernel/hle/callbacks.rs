@@ -1,6 +1,6 @@
 use crate::{
     Memory,
-    kernel::{Syscall, threads::Callback},
+    kernel::{Callback, Syscall},
 };
 
 impl<M: Memory> Syscall<'_, M> {
@@ -13,11 +13,11 @@ impl<M: Memory> Syscall<'_, M> {
         };
 
         self.kernel.callbacks.insert(handle, callback);
-        self.set_result(handle);
+        self.set_result(handle.into());
     }
 
     pub fn register_exit_callback(&mut self) {
-        self.kernel.exit_callback = Some(self.arg(0));
+        self.kernel.exit_callback = Some(self.arg(0).into());
         self.set_result(0);
     }
 }

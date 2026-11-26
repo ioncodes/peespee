@@ -241,7 +241,9 @@ impl OpenFile {
         match self {
             Self::Host(file) => match whence {
                 0 => file.seek(std::io::SeekFrom::Start(offset as u64)).unwrap() as u32,
-                1 => file.seek(std::io::SeekFrom::Current(offset as i64)).unwrap() as u32,
+                1 => file
+                    .seek(std::io::SeekFrom::Current(offset as i64))
+                    .unwrap() as u32,
                 2 => file.seek(std::io::SeekFrom::End(offset as i64)).unwrap() as u32,
                 _ => unimplemented!("sceIoLseek with whence {whence}"),
             },

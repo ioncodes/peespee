@@ -1,7 +1,4 @@
-use crate::{
-    cpu::{REG_RA, fpu::Fpu},
-    mmio::addr,
-};
+use crate::cpu::{REG_RA, fpu::Fpu};
 
 use super::decoder::{
     ArithKind, BitfieldKind, BranchKind, DebugKind, FpuKind, Instruction, LoadStoreKind, LogicKind,
@@ -357,17 +354,11 @@ impl<M: crate::Memory> Ops for Interpreter<'_, M> {
     fn fpu(&mut self, op: FpuKind, instr: Instruction) {
         match op {
             FpuKind::Swc1 => {
-                let addr = self
-                    .cpu
-                    .gpr(instr.rs())
-                    .wrapping_add_signed(instr.disp());
+                let addr = self.cpu.gpr(instr.rs()).wrapping_add_signed(instr.disp());
                 self.mmio.write32(addr, self.cpu.fpr(instr.ft()));
             }
             FpuKind::Lwc1 => {
-                let addr = self
-                    .cpu
-                    .gpr(instr.rs())
-                    .wrapping_add_signed(instr.disp());
+                let addr = self.cpu.gpr(instr.rs()).wrapping_add_signed(instr.disp());
                 self.cpu.set_fpr(instr.ft(), self.mmio.read32(addr));
             }
             FpuKind::Mfc1 => {

@@ -6,17 +6,17 @@ impl<M: Memory> Syscall<'_, M> {
         self.kernel
             .memory
             .alloc(handle, self.arg(3), &self.arg_as_cstr(1));
-        self.set_result(handle);
+        self.set_result(handle.into());
     }
 
     pub fn free_partition_memory(&mut self) {
-        let handle = self.arg(0);
+        let handle = self.arg(0).into();
         self.kernel.memory.free(handle);
         self.set_result(0);
     }
 
     pub fn get_block_address(&mut self) {
-        let addr = self.kernel.memory.address_of(self.arg(0));
+        let addr = self.kernel.memory.address_of(self.arg(0).into());
         self.set_result(addr.into());
     }
 

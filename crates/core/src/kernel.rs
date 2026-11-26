@@ -1,3 +1,4 @@
+mod handle;
 mod hle;
 mod memory;
 mod nids;
@@ -8,15 +9,15 @@ mod vfs;
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use crate::Memory;
 use crate::cpu::REG_GP;
 use crate::format::Prx;
-use crate::mmio::addr::Address;
+use crate::{Address, Memory};
 
 pub(crate) use syscalls::Syscall;
 
+use handle::Handle;
 use memory::MemoryManager;
-use threads::{Callback, ROOT_THREAD, ThreadManager};
+use threads::{Callback, ROOT_STACK, ROOT_THREAD, ThreadManager};
 use vfs::Vfs;
 
 const ROOT_STACK_SIZE: u32 = 0x4_0000;
@@ -32,8 +33,8 @@ pub(crate) struct Kernel {
     memory: MemoryManager,
     vfs: Vfs,
 
-    callbacks: BTreeMap<u32, Callback>,
-    exit_callback: Option<u32>,
+    callbacks: BTreeMap<Handle, Callback>,
+    exit_callback: Option<Handle>,
     imports: Vec<u32>,
     next_handle: u32,
 }
@@ -41,18 +42,17 @@ pub(crate) struct Kernel {
 impl Kernel {
     pub(crate) fn new() -> Self {
         let mut memory = MemoryManager::new();
-        let root_stack = ROOT_THREAD + 1;
         let root_stack_top =
-            memory.alloc_high(root_stack, ROOT_STACK_SIZE, "kernel") + ROOT_STACK_SIZE;
+            memory.alloc_high(ROOT_STACK, ROOT_STACK_SIZE, "kernel") + ROOT_STACK_SIZE;
 
         Self {
-            threads: ThreadManager::new(root_stack, root_stack_top.into()),
+            threads: ThreadManager::new(ROOT_STACK, root_stack_top.into()),
             memory,
             vfs: Vfs::new(),
             callbacks: BTreeMap::new(),
             exit_callback: None,
             imports: Vec::new(),
-            next_handle: root_stack + 1,
+            next_handle: ROOT_STACK.0 + 1,
         }
     }
 
@@ -90,8 +90,8 @@ impl Kernel {
         )
     }
 
-    fn allocate_handle(&mut self) -> u32 {
-        let handle = self.next_handle;
+    fn allocate_handle(&mut self) -> Handle {
+        let handle = Handle(self.next_handle);
         self.next_handle += 1;
         handle
     }

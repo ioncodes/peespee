@@ -1,8 +1,8 @@
-pub mod addr;
+mod addr;
 
 use std::collections::HashMap;
 
-use addr::Address;
+pub use addr::Address;
 
 const SCRATCHPAD_SIZE: usize = 0x4000;
 const VIDEO_MEMORY_SIZE: usize = 0x20_0000;

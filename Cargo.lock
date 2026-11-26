@@ -247,6 +247,26 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
 
 [[package]]
+name = "chapa"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d51c7b2001480e11ac51a275bea3bf73f81b2f6d43b92943160bfee91b1fd0b5"
+dependencies = [
+ "chapa-macros",
+]
+
+[[package]]
+name = "chapa-macros"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4a806f1491228a579393091fcbf29dfa04ea62be5ff5f31c963cc5a5f42a9ac6"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "chipi-backend-rust"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -326,6 +346,7 @@ dependencies = [
 name = "core"
 version = "0.1.0"
 dependencies = [
+ "chapa",
  "chipi-macros",
  "goblin",
  "heck",

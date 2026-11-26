@@ -22,11 +22,11 @@ impl<M: Memory> Syscall<'_, M> {
         self.kernel
             .threads
             .create_thread(thread, self.cpu.gpr(REG_GP));
-        self.set_result(handle);
+        self.set_result(handle.into());
     }
 
     pub fn start_thread(&mut self) {
-        let handle = self.arg(0);
+        let handle = self.arg(0).into();
         let arg_size = self.arg(1);
         let arg_addr = self.arg(2);
 
@@ -62,7 +62,7 @@ impl<M: Memory> Syscall<'_, M> {
     }
 
     pub fn get_thread_id(&mut self) {
-        self.set_result(self.kernel.threads.current_thread);
+        self.set_result(self.kernel.threads.current_thread.into());
     }
 
     pub fn refer_thread_status(&mut self) {

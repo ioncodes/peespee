@@ -9,5 +9,5 @@ pub mod psp;
 pub use cpu::Cpu;
 pub use display::Display;
 pub use ge::GraphicsEngine;
-pub use mmio::{Memory, Mmio};
+pub use mmio::{Address, Memory, Mmio};
 pub use psp::Psp;

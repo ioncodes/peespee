@@ -1,4 +1,4 @@
-use crate::{Memory, kernel::Syscall, mmio::addr::Address};
+use crate::{Address, Memory, kernel::Syscall};
 
 impl<M: Memory> Syscall<'_, M> {
     pub fn set_display_mode(&mut self) {

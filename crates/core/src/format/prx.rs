@@ -9,7 +9,7 @@ use goblin::elf::{
 };
 use goblin::error::Error;
 
-use crate::{Memory, mmio::addr::Address};
+use crate::{Address, Memory};
 
 const ET_SCE_PRX: u16 = 0xFFA0;
 const SHT_PSP_REL: u32 = SHT_LOPROC + 0xA0;

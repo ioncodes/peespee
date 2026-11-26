@@ -1,6 +1,5 @@
 use crate::format::Prx;
-use crate::mmio::addr::Address;
-use crate::{Cpu, Display, GraphicsEngine, Memory};
+use crate::{Address, Cpu, Display, GraphicsEngine, Memory};
 
 use super::nids::{self, *};
 use super::{IMPORT_SYSCALL_BASE, Kernel, MODULE_RETURN_SYSCALL, SYSCALL};
@@ -107,6 +106,7 @@ impl<M: Memory> Syscall<'_, M> {
             // ge
             SCE_GE_EDRAM_GET_ADDR => self.get_edram_addr(),
             SCE_GE_LIST_EN_QUEUE => self.enqueue_display_list(),
+            SCE_GE_LIST_UPDATE_STALL_ADDR => self.update_stall_address(),
 
             // display
             SCE_DISPLAY_SET_MODE => self.set_display_mode(),

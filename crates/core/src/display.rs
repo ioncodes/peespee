@@ -1,5 +1,4 @@
-use crate::Memory;
-use crate::mmio::addr::Address;
+use crate::{Address, Memory};
 
 pub const DISPLAY_WIDTH: u32 = 480;
 pub const DISPLAY_HEIGHT: u32 = 272;
