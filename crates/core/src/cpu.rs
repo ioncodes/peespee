@@ -17,6 +17,7 @@ pub enum Outcome {
     Syscall(u32),
 }
 
+#[derive(Clone)]
 pub struct Cpu {
     gprs: [u32; 32],
     hi: u32,

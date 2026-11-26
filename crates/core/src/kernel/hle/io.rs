@@ -1,4 +1,5 @@
-use crate::{Memory, kernel::Syscall};
+use crate::Memory;
+use crate::kernel::Syscall;
 
 pub const SCE_ERROR_ERRNO_ENOENT: u32 = 0x80010002;
 pub const SCE_KERNEL_ERROR_BADF: u32 = 0x80020323;

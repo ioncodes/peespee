@@ -1,10 +1,9 @@
 use std::collections::BTreeMap;
 use std::ops::{Index, IndexMut};
 
+use super::{Handle, MODULE_RETURN_STUB};
 use crate::cpu::{REG_A0, REG_A1, REG_GP, REG_RA, REG_SP};
 use crate::{Cpu, Memory};
-
-use super::{Handle, MODULE_RETURN_STUB};
 
 pub(super) const ROOT_THREAD: Handle = Handle(0);
 pub(super) const ROOT_STACK: Handle = Handle(1);

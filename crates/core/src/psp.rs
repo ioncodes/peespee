@@ -1,9 +1,11 @@
 use std::path::Path;
 
 use crate::cpu::Outcome;
-use crate::format;
-use crate::kernel::{Kernel, MODULE_RETURN_STUB, MODULE_RETURN_SYSCALL, SYSCALL, Syscall};
-use crate::{Cpu, Display, GraphicsEngine, Memory, Mmio};
+use crate::kernel::{
+    INTERRUPT_RETURN_STUB, INTERRUPT_RETURN_SYSCALL, Kernel, MODULE_RETURN_STUB,
+    MODULE_RETURN_SYSCALL, SYSCALL, Syscall,
+};
+use crate::{Cpu, Display, GraphicsEngine, Memory, Mmio, format};
 
 const INSTRUCTIONS_PER_FRAME: u32 = 333_000_000 / 60;
 
@@ -26,6 +28,11 @@ impl Psp {
 
         // Return from the module entry point through an internal kernel syscall.
         mmio.write32(MODULE_RETURN_STUB, (MODULE_RETURN_SYSCALL << 6) | SYSCALL);
+        // Return from interrupt handlers such as GE callbacks the same way.
+        mmio.write32(
+            INTERRUPT_RETURN_STUB,
+            (INTERRUPT_RETURN_SYSCALL << 6) | SYSCALL,
+        );
 
         let mut cpu = Cpu::new(0);
         kernel.threads.schedule_next(&mut cpu);
@@ -44,6 +51,8 @@ impl Psp {
             if !self.kernel.threads.has_active_threads() {
                 break;
             }
+
+            self.kernel.check_interrupt(&mut self.cpu);
 
             match self.cpu.step(&mut self.mmio) {
                 Outcome::Continue => {}

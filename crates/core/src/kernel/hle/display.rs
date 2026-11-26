@@ -1,4 +1,5 @@
-use crate::{Address, Memory, kernel::Syscall};
+use crate::kernel::Syscall;
+use crate::{Address, Memory};
 
 impl<M: Memory> Syscall<'_, M> {
     pub fn set_display_mode(&mut self) {

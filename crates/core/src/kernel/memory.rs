@@ -1,9 +1,8 @@
 use std::collections::BTreeMap;
 use std::ops::Range;
 
-use crate::Address;
-
 use super::Handle;
+use crate::Address;
 
 const PARTITION_USER_START: Address = Address(0x0880_0000);
 const PARTITION_USER_END: Address = Address(0x0A00_0000);

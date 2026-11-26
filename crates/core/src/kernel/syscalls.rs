@@ -1,8 +1,9 @@
+use super::nids::{self, *};
+use super::{
+    IMPORT_SYSCALL_BASE, INTERRUPT_RETURN_SYSCALL, Kernel, MODULE_RETURN_SYSCALL, SYSCALL,
+};
 use crate::format::Prx;
 use crate::{Address, Cpu, Display, GraphicsEngine, Memory};
-
-use super::nids::{self, *};
-use super::{IMPORT_SYSCALL_BASE, Kernel, MODULE_RETURN_SYSCALL, SYSCALL};
 
 const JR_RA: u32 = 0x03E0_0008;
 
@@ -58,6 +59,11 @@ impl<M: Memory> Syscall<'_, M> {
             return;
         }
 
+        if code == INTERRUPT_RETURN_SYSCALL {
+            *self.cpu = self.kernel.interrupted.take().unwrap();
+            return;
+        }
+
         let nid = self.kernel.imports[(code - IMPORT_SYSCALL_BASE) as usize];
         match nid {
             // threading
@@ -107,6 +113,7 @@ impl<M: Memory> Syscall<'_, M> {
             SCE_GE_EDRAM_GET_ADDR => self.get_edram_addr(),
             SCE_GE_LIST_EN_QUEUE => self.enqueue_display_list(),
             SCE_GE_LIST_UPDATE_STALL_ADDR => self.update_stall_address(),
+            SCE_GE_SET_CALLBACK => self.set_ge_callback(),
 
             // display
             SCE_DISPLAY_SET_MODE => self.set_display_mode(),

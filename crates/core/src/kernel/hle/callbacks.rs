@@ -1,7 +1,5 @@
-use crate::{
-    Memory,
-    kernel::{Callback, Syscall},
-};
+use crate::Memory;
+use crate::kernel::{Callback, Syscall};
 
 impl<M: Memory> Syscall<'_, M> {
     pub fn create_callback(&mut self) {

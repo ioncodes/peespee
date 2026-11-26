@@ -1,4 +1,5 @@
-use crate::{Memory, kernel::Syscall};
+use crate::Memory;
+use crate::kernel::Syscall;
 
 impl<M: Memory> Syscall<'_, M> {
     // sceKernelCreateLwMutex => Lw = Lightweight = User

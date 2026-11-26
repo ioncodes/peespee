@@ -1,20 +1,23 @@
 mod cmd;
+mod state;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 
-use crate::{
-    Address, Memory,
-    ge::cmd::{Command, Opcode},
-};
+use crate::ge::cmd::{Command, Opcode};
+use crate::ge::state::State;
+use crate::{Address, Memory};
 
 struct DisplayList {
-    current: Address,
-    start_address: Address,
+    address: Address,
     stall_address: Address,
+    call_stack: Vec<Address>,
+    callback_id: Option<u32>,
 }
 
 pub struct GraphicsEngine {
     display_lists: BTreeMap<u32, DisplayList>,
+    finished: VecDeque<Finish>,
+    state: State,
     next_id: u32,
 }
 
@@ -22,6 +25,8 @@ impl GraphicsEngine {
     pub fn new() -> Self {
         Self {
             display_lists: BTreeMap::new(),
+            finished: VecDeque::new(),
+            state: State::new(),
             next_id: 0,
         }
     }
@@ -31,9 +36,10 @@ impl GraphicsEngine {
         memory: &impl Memory,
         address: impl Into<Address>,
         stall_address: impl Into<Address>,
+        callback_id: Option<u32>,
     ) -> u32 {
-        let address = address.into();
-        let stall_address = stall_address.into();
+        let address = address.into().physical();
+        let stall_address = stall_address.into().physical();
 
         let handle = self.next_id;
         self.next_id += 1;
@@ -44,14 +50,19 @@ impl GraphicsEngine {
         self.display_lists.insert(
             handle,
             DisplayList {
-                current: address,
-                start_address: address,
+                address,
+                call_stack: Vec::new(),
                 stall_address,
+                callback_id,
             },
         );
         self.execute_display_list(memory, handle); // TODO: schedule this?
 
         handle
+    }
+
+    pub(crate) fn next_finish(&mut self) -> Option<Finish> {
+        self.finished.pop_front()
     }
 
     pub fn update_stall_address(
@@ -65,7 +76,7 @@ impl GraphicsEngine {
             return;
         };
 
-        list.stall_address = stall_address.into();
+        list.stall_address = stall_address.into().physical();
         self.execute_display_list(memory, handle);
     }
 
@@ -75,15 +86,50 @@ impl GraphicsEngine {
             return;
         };
 
-        while list.stall_address == Address::NULL || list.current != list.stall_address {
-            let cmd = Command::from(memory.read32(list.current));
+        while list.stall_address == Address::NULL || list.address != list.stall_address {
+            let cmd = Command::from(memory.read32(list.address));
             tracing::debug!("Executing command: {:?}", cmd);
 
             if matches!(cmd.opcode(), Opcode::EndReading) {
                 break;
             }
 
-            list.current = list.current + 4;
+            let command_address = list.address;
+            list.address = list.address + 4;
+
+            match cmd.opcode() {
+                Opcode::Jump => list.address = self.state.relative_address(cmd.addr()),
+                Opcode::ListCall => {
+                    list.call_stack.push(list.address);
+                    list.address = self.state.relative_address(cmd.addr());
+                }
+                Opcode::ListReturn => {
+                    if let Some(return_address) = list.call_stack.pop() {
+                        list.address = return_address;
+                    } else {
+                        tracing::error!("Call stack underflow at {}", command_address);
+                    }
+                }
+                Opcode::FinishDrawing => {
+                    if let Some(callback_id) = list.callback_id {
+                        self.finished.push_back(Finish {
+                            callback_id,
+                            label: cmd.label(),
+                            address: list.address,
+                        });
+                    }
+                }
+                Opcode::ConditionalJump | Opcode::SignalInterrupt | Opcode::SetOriginAddress => {
+                    unimplemented!("{:?} at {}", cmd, command_address)
+                }
+                _ => self.state.process_command(cmd),
+            }
         }
     }
+}
+
+pub(crate) struct Finish {
+    pub(crate) callback_id: u32,
+    pub(crate) label: u32,
+    pub(crate) address: Address,
 }

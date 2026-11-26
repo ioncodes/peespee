@@ -1,4 +1,5 @@
-use crate::{Memory, kernel::Syscall};
+use crate::Memory;
+use crate::kernel::Syscall;
 
 impl<M: Memory> Syscall<'_, M> {
     // TODO: various shit like x/o assignment for confirm/cancel

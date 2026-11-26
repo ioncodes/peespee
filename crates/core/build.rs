@@ -1,5 +1,6 @@
 use std::fmt::Write;
-use std::{env, fs, path::PathBuf};
+use std::path::PathBuf;
+use std::{env, fs};
 
 use heck::ToShoutySnakeCase;
 

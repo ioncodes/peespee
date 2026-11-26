@@ -6,25 +6,26 @@ mod syscalls;
 mod threads;
 mod vfs;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::path::Path;
-
-use crate::cpu::REG_GP;
-use crate::format::Prx;
-use crate::{Address, Memory};
-
-pub(crate) use syscalls::Syscall;
 
 use handle::Handle;
 use memory::MemoryManager;
+pub(crate) use syscalls::Syscall;
 use threads::{Callback, ROOT_STACK, ROOT_THREAD, ThreadManager};
 use vfs::Vfs;
+
+use crate::cpu::{REG_A0, REG_GP, REG_RA};
+use crate::format::Prx;
+use crate::{Address, Cpu, Memory};
 
 const ROOT_STACK_SIZE: u32 = 0x4_0000;
 
 pub(crate) const MODULE_RETURN_STUB: u32 = 0x0800_0000;
 pub(crate) const MODULE_RETURN_SYSCALL: u32 = 0x6767;
-const IMPORT_SYSCALL_BASE: u32 = MODULE_RETURN_SYSCALL + 1;
+pub(crate) const INTERRUPT_RETURN_STUB: u32 = MODULE_RETURN_STUB + 4;
+pub(crate) const INTERRUPT_RETURN_SYSCALL: u32 = MODULE_RETURN_SYSCALL + 1;
+const IMPORT_SYSCALL_BASE: u32 = INTERRUPT_RETURN_SYSCALL + 1;
 
 pub(crate) const SYSCALL: u32 = 0x0000_000C;
 
@@ -35,6 +36,9 @@ pub(crate) struct Kernel {
 
     callbacks: BTreeMap<Handle, Callback>,
     exit_callback: Option<Handle>,
+    ge_callbacks: Vec<GeCallback>,
+    interrupts: VecDeque<Interrupt>,
+    interrupted: Option<Cpu>,
     imports: Vec<u32>,
     next_handle: u32,
 }
@@ -51,6 +55,9 @@ impl Kernel {
             vfs: Vfs::new(),
             callbacks: BTreeMap::new(),
             exit_callback: None,
+            ge_callbacks: Vec::new(),
+            interrupts: VecDeque::new(),
+            interrupted: None,
             imports: Vec::new(),
             next_handle: ROOT_STACK.0 + 1,
         }
@@ -90,9 +97,38 @@ impl Kernel {
         )
     }
 
+    #[inline(always)]
+    pub(crate) fn check_interrupt(&mut self, cpu: &mut Cpu) {
+        if self.interrupted.is_some() {
+            return;
+        }
+
+        let Some(interrupt) = self.interrupts.pop_front() else {
+            return;
+        };
+
+        tracing::debug!(entry = %interrupt.entry, arguments = ?interrupt.arguments, "entering interrupt handler");
+        self.interrupted = Some(cpu.clone());
+        for (index, argument) in interrupt.arguments.into_iter().enumerate() {
+            cpu.set_gpr(REG_A0 + index as u8, argument);
+        }
+        cpu.set_gpr(REG_RA, INTERRUPT_RETURN_STUB);
+        cpu.set_pc(interrupt.entry.into());
+    }
+
     fn allocate_handle(&mut self) -> Handle {
         let handle = Handle(self.next_handle);
         self.next_handle += 1;
         handle
     }
+}
+
+struct GeCallback {
+    finish: Address,
+    finish_cookie: u32,
+}
+
+struct Interrupt {
+    entry: Address,
+    arguments: [u32; 3],
 }

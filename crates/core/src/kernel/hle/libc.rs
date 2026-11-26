@@ -1,6 +1,7 @@
 use std::time::SystemTime;
 
-use crate::{Memory, kernel::Syscall};
+use crate::Memory;
+use crate::kernel::Syscall;
 
 impl<M: Memory> Syscall<'_, M> {
     pub fn get_time_of_day(&mut self) {

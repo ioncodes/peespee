@@ -18,6 +18,10 @@ impl Address {
     pub const fn align_up(self, alignment: u32) -> Self {
         Self(self.0.next_multiple_of(alignment))
     }
+
+    pub const fn physical(self) -> Self {
+        Self(self.0 & 0x1FFF_FFFF)
+    }
 }
 
 impl fmt::Display for Address {

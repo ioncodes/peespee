@@ -1,12 +1,10 @@
 use std::ffi::CStr;
 
-use goblin::elf::{
-    Elf,
-    header::ET_EXEC,
-    program_header::PT_LOAD,
-    reloc::{R_MIPS_26, R_MIPS_32, R_MIPS_HI16, R_MIPS_LO16, R_MIPS_NONE},
-    section_header::SHT_LOPROC,
-};
+use goblin::elf::Elf;
+use goblin::elf::header::ET_EXEC;
+use goblin::elf::program_header::PT_LOAD;
+use goblin::elf::reloc::{R_MIPS_26, R_MIPS_32, R_MIPS_HI16, R_MIPS_LO16, R_MIPS_NONE};
+use goblin::elf::section_header::SHT_LOPROC;
 use goblin::error::Error;
 
 use crate::{Address, Memory};

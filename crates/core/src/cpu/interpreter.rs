@@ -1,9 +1,9 @@
-use crate::cpu::{REG_RA, fpu::Fpu};
-
 use super::decoder::{
     ArithKind, BitfieldKind, BranchKind, DebugKind, FpuKind, Instruction, LoadStoreKind, LogicKind,
     MuldivKind, Ops, ShiftKind, SystemKind, VfpuAluKind, VfpuMiscKind,
 };
+use crate::cpu::REG_RA;
+use crate::cpu::fpu::Fpu;
 
 pub(super) struct Interpreter<'a, M: crate::Memory> {
     pub(super) cpu: &'a mut super::Cpu,
