@@ -3,7 +3,7 @@ use std::path::Path;
 use crate::cpu::Outcome;
 use crate::format;
 use crate::kernel::{Kernel, MODULE_RETURN_STUB, MODULE_RETURN_SYSCALL, SYSCALL, Syscall};
-use crate::{Cpu, Display, Ge, Memory, Mmio};
+use crate::{Cpu, Display, GraphicsEngine, Memory, Mmio};
 
 const INSTRUCTIONS_PER_FRAME: u32 = 333_000_000 / 60;
 
@@ -12,7 +12,7 @@ pub struct Psp {
     cpu: Cpu,
     kernel: Kernel,
     display: Display,
-    ge: Ge,
+    ge: GraphicsEngine,
 }
 
 impl Psp {
@@ -35,7 +35,7 @@ impl Psp {
             cpu,
             kernel,
             display: Display::new(),
-            ge: Ge,
+            ge: GraphicsEngine::new(),
         }
     }
 
@@ -52,6 +52,7 @@ impl Psp {
                     cpu: &mut self.cpu,
                     mmio: &mut self.mmio,
                     display: &mut self.display,
+                    ge: &mut self.ge,
                 }
                 .dispatch(code),
             }

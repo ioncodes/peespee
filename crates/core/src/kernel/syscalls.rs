@@ -1,6 +1,6 @@
 use crate::format::Prx;
 use crate::mmio::addr::Address;
-use crate::{Cpu, Display, Memory};
+use crate::{Cpu, Display, GraphicsEngine, Memory};
 
 use super::nids::{self, *};
 use super::{IMPORT_SYSCALL_BASE, Kernel, MODULE_RETURN_SYSCALL, SYSCALL};
@@ -12,6 +12,7 @@ pub(crate) struct Syscall<'a, M: Memory> {
     pub cpu: &'a mut Cpu,
     pub mmio: &'a mut M,
     pub display: &'a mut Display,
+    pub ge: &'a mut GraphicsEngine,
 }
 
 impl<M: Memory> Syscall<'_, M> {
@@ -105,6 +106,7 @@ impl<M: Memory> Syscall<'_, M> {
 
             // ge
             SCE_GE_EDRAM_GET_ADDR => self.get_edram_addr(),
+            SCE_GE_LIST_EN_QUEUE => self.enqueue_display_list(),
 
             // display
             SCE_DISPLAY_SET_MODE => self.set_display_mode(),
