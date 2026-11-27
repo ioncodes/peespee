@@ -5,6 +5,8 @@ edition = "2024"
 
 [dependencies]
 core = { path = "../../crates/core" }
+software-renderer = { path = "../../crates/backends/software" }
+wgpu-renderer = { path = "../../crates/backends/wgpu" }
 pollster = "1.0.2"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 wgpu = "30.0.2"

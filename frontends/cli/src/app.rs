@@ -9,12 +9,14 @@ use winit::event::WindowEvent;
 use winit::event_loop::ActiveEventLoop;
 use winit::window::{Window, WindowId};
 
-pub struct Emulator {
+use crate::present::{Frame, Present};
+
+pub struct Emulator<R: Present> {
     psp: Psp,
-    frontend: Option<Frontend>,
+    frontend: Option<Frontend<R>>,
 }
 
-impl Emulator {
+impl<R: Present> Emulator<R> {
     pub fn new(executable: &[u8], path: &Path) -> Self {
         Self {
             psp: Psp::new(executable, path),
@@ -23,7 +25,7 @@ impl Emulator {
     }
 }
 
-impl ApplicationHandler for Emulator {
+impl<R: Present> ApplicationHandler for Emulator<R> {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.frontend.is_some() {
             return;
@@ -52,7 +54,7 @@ impl ApplicationHandler for Emulator {
             WindowEvent::CloseRequested => event_loop.exit(),
             WindowEvent::Resized(size) => frontend.resize(size.width, size.height),
             WindowEvent::RedrawRequested => {
-                self.psp.run_frame(&mut frontend.framebuffer);
+                self.psp.run_frame(&mut frontend.renderer);
                 frontend.render();
                 frontend.window.request_redraw();
             }
@@ -61,20 +63,20 @@ impl ApplicationHandler for Emulator {
     }
 }
 
-struct Frontend {
+struct Frontend<R: Present> {
     window: Arc<Window>,
     surface: wgpu::Surface<'static>,
     device: wgpu::Device,
     queue: wgpu::Queue,
     config: wgpu::SurfaceConfiguration,
 
-    framebuffer: Vec<u8>,
+    renderer: R,
     framebuffer_texture: wgpu::Texture,
     framebuffer_texture_view: wgpu::TextureView,
     framebuffer_blitter: wgpu::util::TextureBlitter,
 }
 
-impl Frontend {
+impl<R: Present> Frontend<R> {
     fn new(window: Arc<Window>) -> Self {
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
         let surface = instance
@@ -113,6 +115,7 @@ impl Frontend {
         let framebuffer_texture_view =
             framebuffer_texture.create_view(&wgpu::TextureViewDescriptor::default());
         let framebuffer_blitter = wgpu::util::TextureBlitter::new(&device, config.format);
+        let renderer = R::new(&device, &queue);
 
         Self {
             window,
@@ -121,7 +124,7 @@ impl Frontend {
             queue,
             config,
 
-            framebuffer: vec![0; (DISPLAY_WIDTH * DISPLAY_HEIGHT * 4) as usize],
+            renderer,
             framebuffer_texture,
             framebuffer_texture_view,
             framebuffer_blitter,
@@ -152,26 +155,28 @@ impl Frontend {
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
 
-        self.queue.write_texture(
-            self.framebuffer_texture.as_image_copy(),
-            &self.framebuffer,
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(DISPLAY_WIDTH * 4),
-                rows_per_image: Some(DISPLAY_HEIGHT),
-            },
-            self.framebuffer_texture.size(),
-        );
+        let source = match self.renderer.frame() {
+            Frame::Pixels(pixels) => {
+                self.queue.write_texture(
+                    self.framebuffer_texture.as_image_copy(),
+                    pixels,
+                    wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(DISPLAY_WIDTH * 4),
+                        rows_per_image: Some(DISPLAY_HEIGHT),
+                    },
+                    self.framebuffer_texture.size(),
+                );
+                &self.framebuffer_texture_view
+            }
+            Frame::Texture(texture) => texture,
+        };
 
         let mut encoder = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        self.framebuffer_blitter.copy(
-            &self.device,
-            &mut encoder,
-            &self.framebuffer_texture_view,
-            &view,
-        );
+        self.framebuffer_blitter
+            .copy(&self.device, &mut encoder, source, &view);
 
         self.queue.submit([encoder.finish()]);
         self.queue.present(frame);

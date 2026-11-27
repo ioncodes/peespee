@@ -8,6 +8,7 @@ default = ["disasm"]
 disasm = []
 
 [dependencies]
+bytemuck = { version = "1.25.2", features = ["derive"] }
 chapa = "0.11.0"
 chipi-macros = "1.1.0"
 goblin = { version = "0.10.7", default-features = false, features = ["std", "elf32", "elf64", "endian_fd"] }

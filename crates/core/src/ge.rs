@@ -1,11 +1,14 @@
 mod cmd;
+pub mod render;
 mod state;
+mod vtx;
 
 use std::collections::{BTreeMap, VecDeque};
 
 use crate::ge::cmd::{Command, Opcode};
+use crate::ge::render::Renderer;
 use crate::ge::state::State;
-use crate::{Address, Memory};
+use crate::{Address, Memory, Mmio};
 
 struct DisplayList {
     address: Address,
@@ -61,6 +64,15 @@ impl GraphicsEngine {
         handle
     }
 
+    pub(crate) fn flush(&mut self, memory: &Mmio, renderer: &mut impl Renderer) {
+        if self.state.render_commands.is_empty() {
+            return;
+        }
+
+        renderer.submit(memory, &self.state.render_commands);
+        self.state.render_commands.clear();
+    }
+
     pub(crate) fn next_finish(&mut self) -> Option<Finish> {
         self.finished.pop_front()
     }
@@ -95,7 +107,7 @@ impl GraphicsEngine {
             }
 
             let command_address = list.address;
-            list.address = list.address + 4;
+            list.address += 4;
 
             match cmd.opcode() {
                 Opcode::Jump => list.address = self.state.relative_address(cmd.addr()),
@@ -122,7 +134,7 @@ impl GraphicsEngine {
                 Opcode::ConditionalJump | Opcode::SignalInterrupt | Opcode::SetOriginAddress => {
                     unimplemented!("{:?} at {}", cmd, command_address)
                 }
-                _ => self.state.process_command(cmd),
+                _ => self.state.process_command(memory, cmd),
             }
         }
     }

@@ -1,3 +1,4 @@
+use crate::ge::render::DisplayFramebuffer;
 use crate::kernel::Syscall;
 use crate::{Address, Memory};
 
@@ -13,9 +14,15 @@ impl<M: Memory> Syscall<'_, M> {
     }
 
     pub fn set_frame_buffer(&mut self) {
-        self.display.framebuffer_addr = Address(self.arg(0));
-        self.display.stride = self.arg(1);
-        tracing::info!(%self.display.framebuffer_addr, self.display.stride, "frame buffer set");
+        self.display.framebuffer = DisplayFramebuffer {
+            address: Address(self.arg(0)).physical(),
+            stride: self.arg(1),
+        };
+        tracing::info!(
+            %self.display.framebuffer.address,
+            self.display.framebuffer.stride,
+            "frame buffer set"
+        );
         self.set_result(0);
     }
 }

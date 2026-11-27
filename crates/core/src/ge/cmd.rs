@@ -915,7 +915,7 @@ impl fmt::Debug for Command {
 }
 
 #[chapa::bitenum]
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum Opcode {
     #[fallback]
     NoOperation = 0x00, // CMD_NOP
@@ -1144,7 +1144,7 @@ pub enum Opcode {
 }
 
 #[chapa::bitenum]
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum Primitive {
     Points = 0b000,
     Lines = 0b001,
@@ -1158,7 +1158,7 @@ pub enum Primitive {
 }
 
 #[chapa::bitenum]
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum KnotType {
     #[fallback]
     CloseClose = 0b00,
@@ -1168,7 +1168,7 @@ pub enum KnotType {
 }
 
 #[chapa::bitenum]
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum TransformMode {
     #[fallback]
     Normal = 0,
@@ -1176,7 +1176,7 @@ pub enum TransformMode {
 }
 
 #[chapa::bitenum]
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum IndexType {
     None = 0b00,
     Integer8 = 0b01,
@@ -1186,7 +1186,7 @@ pub enum IndexType {
 }
 
 #[chapa::bitenum]
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum WeightType {
     #[fallback]
     None = 0b00,
@@ -1196,7 +1196,7 @@ pub enum WeightType {
 }
 
 #[chapa::bitenum]
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum ModelCoordinateType {
     #[fallback]
     Reserved = 0b00,
@@ -1206,7 +1206,7 @@ pub enum ModelCoordinateType {
 }
 
 #[chapa::bitenum]
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum NormalType {
     #[fallback]
     None = 0b00,
@@ -1216,7 +1216,7 @@ pub enum NormalType {
 }
 
 #[chapa::bitenum]
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum VertexColorType {
     None = 0b000,
     #[fallback]
@@ -1228,7 +1228,7 @@ pub enum VertexColorType {
 }
 
 #[chapa::bitenum]
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum TextureCoordinateType {
     #[fallback]
     None = 0b00,
@@ -1238,7 +1238,7 @@ pub enum TextureCoordinateType {
 }
 
 #[chapa::bitenum]
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum PatchPrimitive {
     Triangle = 0b00,
     Line = 0b01,
@@ -1248,7 +1248,7 @@ pub enum PatchPrimitive {
 }
 
 #[chapa::bitenum]
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum PatchFace {
     #[fallback]
     Clockwise = 0,
@@ -1256,7 +1256,7 @@ pub enum PatchFace {
 }
 
 #[chapa::bitenum]
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum ShadingMode {
     #[fallback]
     Flat = 0,
@@ -1264,7 +1264,7 @@ pub enum ShadingMode {
 }
 
 #[chapa::bitenum]
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum LightMode {
     #[fallback]
     SingleColor = 0,
@@ -1272,7 +1272,7 @@ pub enum LightMode {
 }
 
 #[chapa::bitenum]
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum LightType {
     Directional = 0b00,
     Point = 0b01,
@@ -1282,7 +1282,7 @@ pub enum LightType {
 }
 
 #[chapa::bitenum]
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum LightComponents {
     Diffuse = 0b00,
     DiffuseSpecular = 0b01,
@@ -1292,7 +1292,7 @@ pub enum LightComponents {
 }
 
 #[chapa::bitenum]
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum CullingOrder {
     #[fallback]
     Counterclockwise = 0,
@@ -1300,7 +1300,7 @@ pub enum CullingOrder {
 }
 
 #[chapa::bitenum]
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum ProjectionMapping {
     #[fallback]
     Coordinates = 0b00,
@@ -1310,7 +1310,7 @@ pub enum ProjectionMapping {
 }
 
 #[chapa::bitenum]
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum TextureMapMode {
     Uv = 0b00,
     Projection = 0b01,
@@ -1320,7 +1320,7 @@ pub enum TextureMapMode {
 }
 
 #[chapa::bitenum]
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum TextureStorageMode {
     #[fallback]
     Normal = 0,
@@ -1328,7 +1328,7 @@ pub enum TextureStorageMode {
 }
 
 #[chapa::bitenum]
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum DxtExpansion {
     #[fallback]
     Zero = 0,
@@ -1336,7 +1336,7 @@ pub enum DxtExpansion {
 }
 
 #[chapa::bitenum]
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum TexturePixelFormat {
     Color5650 = 0b0000,
     Color5551 = 0b0001,
@@ -1354,7 +1354,7 @@ pub enum TexturePixelFormat {
 }
 
 #[chapa::bitenum]
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum ColorFormat {
     #[fallback]
     Color5650 = 0b00,
@@ -1364,7 +1364,7 @@ pub enum ColorFormat {
 }
 
 #[chapa::bitenum]
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum MagnifyingFilter {
     #[fallback]
     Nearest = 0,
@@ -1372,7 +1372,7 @@ pub enum MagnifyingFilter {
 }
 
 #[chapa::bitenum]
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum MinimizingFilter {
     #[fallback]
     Nearest = 0b000,
@@ -1384,7 +1384,7 @@ pub enum MinimizingFilter {
 }
 
 #[chapa::bitenum]
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum WrapMode {
     #[fallback]
     Repeat = 0,
@@ -1392,7 +1392,7 @@ pub enum WrapMode {
 }
 
 #[chapa::bitenum]
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum TextureLevelMode {
     Variable1 = 0,
     Fixed = 1,
@@ -1402,7 +1402,7 @@ pub enum TextureLevelMode {
 }
 
 #[chapa::bitenum]
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum TextureColorComponents {
     #[fallback]
     Rgb = 0,
@@ -1410,7 +1410,7 @@ pub enum TextureColorComponents {
 }
 
 #[chapa::bitenum]
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum TextureFunction {
     Modulate = 0b000,
     Decal = 0b001,
@@ -1422,7 +1422,7 @@ pub enum TextureFunction {
 }
 
 #[chapa::bitenum]
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum ClearMode {
     #[fallback]
     Normal = 0,
@@ -1430,7 +1430,7 @@ pub enum ClearMode {
 }
 
 #[chapa::bitenum]
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum ColorTestFunction {
     #[fallback]
     Never = 0b00,
@@ -1440,7 +1440,7 @@ pub enum ColorTestFunction {
 }
 
 #[chapa::bitenum]
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum TestFunction {
     #[fallback]
     Never = 0b000,
@@ -1454,7 +1454,7 @@ pub enum TestFunction {
 }
 
 #[chapa::bitenum]
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum StencilOperation {
     Keep = 0b000,
     Zero = 0b001,
@@ -1467,7 +1467,7 @@ pub enum StencilOperation {
 }
 
 #[chapa::bitenum]
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum BlendEquation {
     Add = 0b000,
     Subtract = 0b001,
@@ -1480,7 +1480,7 @@ pub enum BlendEquation {
 }
 
 #[chapa::bitenum]
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum BlendFactorA {
     DestinationColor = 0b0000,
     InverseDestinationColor = 0b0001,
@@ -1498,7 +1498,7 @@ pub enum BlendFactorA {
 }
 
 #[chapa::bitenum]
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum BlendFactorB {
     SourceColor = 0b0000,
     InverseSourceColor = 0b0001,
@@ -1516,7 +1516,7 @@ pub enum BlendFactorB {
 }
 
 #[chapa::bitenum]
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum LogicalOperation {
     #[fallback]
     Clear = 0b0000,
@@ -1538,7 +1538,7 @@ pub enum LogicalOperation {
 }
 
 #[chapa::bitenum]
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum TransferPixelFormat {
     #[fallback]
     Color16 = 0,

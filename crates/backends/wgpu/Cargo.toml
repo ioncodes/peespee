@@ -1,0 +1,10 @@
+[package]
+name = "wgpu-renderer"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+bytemuck = "1.25.2"
+core = { path = "../../core" }
+tracing = "0.1.44"
+wgpu = "30.0.2"

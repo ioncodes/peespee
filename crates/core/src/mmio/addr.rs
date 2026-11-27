@@ -1,5 +1,5 @@
 use std::fmt;
-use std::ops::{Add, Sub};
+use std::ops::{Add, AddAssign, Sub};
 
 #[derive(Clone, Copy, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct Address(pub u32);
@@ -53,6 +53,12 @@ impl Add<u32> for Address {
 
     fn add(self, offset: u32) -> Self {
         Self(self.0 + offset)
+    }
+}
+
+impl AddAssign<u32> for Address {
+    fn add_assign(&mut self, offset: u32) {
+        self.0 += offset;
     }
 }
 

@@ -125,6 +125,9 @@ impl<M: Memory> Syscall<'_, M> {
             // libc
             SCE_KERNEL_LIBC_GETTIMEOFDAY => self.get_time_of_day(),
 
+            // TODO: silent stubs
+            SCE_CTRL_READ_BUFFER_POSITIVE => self.set_result(0),
+
             nid => {
                 let name = nids::name(nid).unwrap_or("???");
                 tracing::error!("Unimplemented import {nid:08X} [{name}]");

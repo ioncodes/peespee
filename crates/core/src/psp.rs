@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use crate::cpu::Outcome;
+use crate::ge::render::Renderer;
 use crate::kernel::{
     INTERRUPT_RETURN_STUB, INTERRUPT_RETURN_SYSCALL, Kernel, MODULE_RETURN_STUB,
     MODULE_RETURN_SYSCALL, SYSCALL, Syscall,
@@ -46,7 +47,7 @@ impl Psp {
         }
     }
 
-    pub fn run_frame(&mut self, framebuffer: &mut [u8]) {
+    pub fn run_frame(&mut self, renderer: &mut impl Renderer) {
         for _ in 0..INSTRUCTIONS_PER_FRAME {
             if !self.kernel.threads.has_active_threads() {
                 break;
@@ -56,17 +57,20 @@ impl Psp {
 
             match self.cpu.step(&mut self.mmio) {
                 Outcome::Continue => {}
-                Outcome::Syscall(code) => Syscall {
-                    kernel: &mut self.kernel,
-                    cpu: &mut self.cpu,
-                    mmio: &mut self.mmio,
-                    display: &mut self.display,
-                    ge: &mut self.ge,
+                Outcome::Syscall(code) => {
+                    Syscall {
+                        kernel: &mut self.kernel,
+                        cpu: &mut self.cpu,
+                        mmio: &mut self.mmio,
+                        display: &mut self.display,
+                        ge: &mut self.ge,
+                    }
+                    .dispatch(code);
+                    self.ge.flush(&self.mmio, renderer);
                 }
-                .dispatch(code),
             }
         }
 
-        self.display.render_framebuffer(&self.mmio, framebuffer);
+        renderer.present(&self.mmio, &self.display.framebuffer);
     }
 }
