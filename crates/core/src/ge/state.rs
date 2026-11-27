@@ -4,7 +4,9 @@ use crate::ge::cmd::{
     ClearMode, Command, IndexType, ModelCoordinateType, NormalType, Opcode, TextureCoordinateType,
     TexturePixelFormat, TransformMode, VertexColorType, WeightType,
 };
-use crate::ge::render::{ClutState, Draw, RenderCommand, RenderState, TextureState, Vertex};
+use crate::ge::render::{
+    AlphaTestState, ClutState, Draw, RenderCommand, RenderState, TextureState, Vertex,
+};
 use crate::ge::vtx::VertexCursor;
 use crate::mmio::VRAM_ADDR;
 use crate::{Address, Memory};
@@ -68,6 +70,7 @@ impl State {
             let tbw = self.registers[Opcode::SetTextureBufferWidthBase0];
             let tbp = self.registers[Opcode::SetTextureBufferBasePoint0];
             let size = self.registers[Opcode::SetTextureSize0];
+            let tfunc = self.registers[Opcode::SetTextureFunction];
 
             let address = Address(((tbw.base() as u32) << 24) + tbp.tbp()).physical();
             let width = 1 << size.tw() as u32;
@@ -103,9 +106,19 @@ impl State {
                 format,
                 mode,
                 clut,
+                func: tfunc.txf(),
             })
         } else {
             None
+        };
+
+        // alpha testing
+        let atest = self.registers[Opcode::SetAlphaTestParameters];
+        let alpha_test = AlphaTestState {
+            enabled: self.registers[Opcode::AlphaTestEnable].ate(),
+            function: atest.atf(),
+            reference: atest.aref(),
+            mask: atest.amsk(),
         };
 
         // framebuffer
@@ -116,6 +129,8 @@ impl State {
 
         RenderState {
             texture,
+
+            alpha_test,
 
             framebuffer_address,
             framebuffer_width,
@@ -149,8 +164,8 @@ impl State {
             let mut cursor = VertexCursor::new(memory, self.vertex_address);
 
             let uv = match vertex_type.tt() {
-                TextureCoordinateType::Fixed16 => [cursor.read16(), cursor.read16()],
-                _ => [0, 0],
+                TextureCoordinateType::Fixed16 => [cursor.read16() as f32, cursor.read16() as f32],
+                _ => [0.0, 0.0],
             };
 
             let color = match vertex_type.ct() {

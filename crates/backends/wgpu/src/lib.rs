@@ -1,5 +1,9 @@
+mod texture;
+
 use core::display::{DISPLAY_HEIGHT, DISPLAY_WIDTH};
-use core::ge::render::{DisplayFramebuffer, Primitive, RenderCommand, Renderer, Vertex};
+use core::ge::render::{
+    DisplayFramebuffer, Primitive, RenderCommand, Renderer, TestFunction, Vertex,
+};
 use core::{Address, Memory, Mmio};
 use std::collections::HashMap;
 
@@ -15,6 +19,9 @@ pub struct WgpuRenderer {
     framebuffers: HashMap<Address, wgpu::TextureView>,
     displayed: Address,
 
+    sampler: wgpu::Sampler,
+    dummy_view: wgpu::TextureView,
+
     display_texture: wgpu::Texture,
     display_view: wgpu::TextureView,
     upload: Upload,
@@ -25,10 +32,10 @@ impl WgpuRenderer {
         let layout = wgpu::VertexBufferLayout {
             array_stride: size_of::<Vertex>() as wgpu::BufferAddress,
             step_mode: wgpu::VertexStepMode::Vertex,
-            attributes: &wgpu::vertex_attr_array![0 => Float32x3, 1 => Unorm8x4],
+            attributes: &wgpu::vertex_attr_array![0 => Float32x3, 1 => Unorm8x4, 2 => Float32x2],
         };
 
-        let shader = device.create_shader_module(wgpu::include_wgsl!("shader.wgsl"));
+        let shader = device.create_shader_module(wgpu::include_wgsl!("shaders/ubershader.wgsl"));
         let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("draw"),
             layout: None,
@@ -51,11 +58,25 @@ impl WgpuRenderer {
             cache: None,
         });
 
-        let display_texture = create_display_texture(
-            &device,
+        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("texture"),
+            ..Default::default()
+        });
+
+        let dummy_texture = device.create_texture(&texture_descriptor(
+            "dummy",
+            1,
+            1,
+            wgpu::TextureUsages::TEXTURE_BINDING,
+        ));
+        let dummy_view = dummy_texture.create_view(&wgpu::TextureViewDescriptor::default());
+
+        let display_texture = device.create_texture(&texture_descriptor(
             "display",
+            DISPLAY_WIDTH,
+            DISPLAY_HEIGHT,
             wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-        );
+        ));
         let display_view = display_texture.create_view(&wgpu::TextureViewDescriptor::default());
 
         Self {
@@ -64,6 +85,8 @@ impl WgpuRenderer {
             pipeline,
             framebuffers: HashMap::new(),
             displayed: Address::NULL,
+            sampler,
+            dummy_view,
             display_texture,
             display_view,
             upload: Upload {
@@ -77,6 +100,22 @@ impl WgpuRenderer {
             .get(&self.displayed)
             .unwrap_or(&self.display_view)
     }
+
+    fn framebuffer(&mut self, memory: &Mmio, address: Address, stride: u32) -> &wgpu::TextureView {
+        self.framebuffers.entry(address).or_insert_with(|| {
+            let texture = self.device.create_texture(&texture_descriptor(
+                "framebuffer",
+                DISPLAY_WIDTH,
+                DISPLAY_HEIGHT,
+                wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::TEXTURE_BINDING
+                    | wgpu::TextureUsages::COPY_DST,
+            ));
+            self.upload
+                .write(&self.queue, memory, &texture, address, stride);
+            texture.create_view(&wgpu::TextureViewDescriptor::default())
+        })
+    }
 }
 
 impl Renderer for WgpuRenderer {
@@ -87,25 +126,6 @@ impl Renderer for WgpuRenderer {
 
         for command in commands {
             let RenderCommand::Draw(draw) = command;
-
-            let address = draw.state.framebuffer_address;
-            let view = self.framebuffers.entry(address).or_insert_with(|| {
-                let texture = create_display_texture(
-                    &self.device,
-                    "framebuffer",
-                    wgpu::TextureUsages::RENDER_ATTACHMENT
-                        | wgpu::TextureUsages::TEXTURE_BINDING
-                        | wgpu::TextureUsages::COPY_DST,
-                );
-                self.upload.write(
-                    &self.queue,
-                    memory,
-                    &texture,
-                    address,
-                    draw.state.framebuffer_width,
-                );
-                texture.create_view(&wgpu::TextureViewDescriptor::default())
-            });
 
             let vertices = match draw.primitive {
                 Primitive::Rectangles => rectangles_to_triangles(&draw.vertices),
@@ -118,6 +138,60 @@ impl Renderer for WgpuRenderer {
                 continue;
             }
 
+            let uploaded_view = draw.state.texture.as_ref().map(|texture| {
+                let pixels = texture::decode_texture(memory, texture);
+                self.device
+                    .create_texture_with_data(
+                        &self.queue,
+                        &texture_descriptor(
+                            "texture",
+                            texture.width,
+                            texture.height,
+                            wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                        ),
+                        wgpu::util::TextureDataOrder::LayerMajor,
+                        bytemuck::cast_slice(&pixels),
+                    )
+                    .create_view(&wgpu::TextureViewDescriptor::default())
+            });
+
+            let alpha_test = &draw.state.alpha_test;
+            let uniforms = Uniforms {
+                texture_enabled: uploaded_view.is_some(),
+
+                alpha_test_enabled: alpha_test.enabled,
+                alpha_test_function: alpha_test.function,
+                alpha_test_reference: alpha_test.reference,
+                alpha_test_mask: alpha_test.mask,
+            };
+            let uniform_buffer =
+                self.device
+                    .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                        label: Some("uniforms"),
+                        contents: &uniforms.to_bytes(),
+                        usage: wgpu::BufferUsages::UNIFORM,
+                    });
+
+            let texture_view = uploaded_view.as_ref().unwrap_or(&self.dummy_view);
+            let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("draw"),
+                layout: &self.pipeline.get_bind_group_layout(0),
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::TextureView(texture_view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::Sampler(&self.sampler),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: uniform_buffer.as_entire_binding(),
+                    },
+                ],
+            });
+
             let buffer = self
                 .device
                 .create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -126,6 +200,11 @@ impl Renderer for WgpuRenderer {
                     usage: wgpu::BufferUsages::VERTEX,
                 });
 
+            let view = self.framebuffer(
+                memory,
+                draw.state.framebuffer_address,
+                draw.state.framebuffer_width,
+            );
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("draw"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -140,6 +219,7 @@ impl Renderer for WgpuRenderer {
                 ..Default::default()
             });
             pass.set_pipeline(&self.pipeline);
+            pass.set_bind_group(0, &bind_group, &[]);
             pass.set_vertex_buffer(0, buffer.slice(..));
 
             pass.draw(0..vertices.len() as u32, 0..1);
@@ -198,41 +278,61 @@ impl Upload {
     }
 }
 
+struct Uniforms {
+    texture_enabled: bool,
+
+    alpha_test_enabled: bool,
+    alpha_test_function: TestFunction,
+    alpha_test_reference: u8,
+    alpha_test_mask: u8,
+}
+
+impl Uniforms {
+    fn to_bytes(&self) -> [u8; 20] {
+        bytemuck::cast([
+            self.texture_enabled as u32,
+            self.alpha_test_enabled as u32,
+            self.alpha_test_function as u32,
+            self.alpha_test_reference as u32,
+            self.alpha_test_mask as u32,
+        ])
+    }
+}
+
 fn rectangles_to_triangles(vertices: &[Vertex]) -> Vec<Vertex> {
     let (rectangles, _) = vertices.as_chunks::<2>();
     rectangles
         .iter()
         .flat_map(|[start, end]| {
-            let [x0, y0, _] = start.position;
-            let [x1, y1, _] = end.position;
-            let corner = |x, y| Vertex {
-                position: [x, y, 0.0],
+            let corner = |horizontal: &Vertex, vertical: &Vertex| Vertex {
+                position: [horizontal.position[0], vertical.position[1], 0.0],
                 color: end.color,
-                uv: start.uv,
+                uv: [horizontal.uv[0], vertical.uv[1]],
             };
 
             [
-                corner(x0, y0),
-                corner(x1, y0),
-                corner(x0, y1),
-                corner(x1, y0),
-                corner(x1, y1),
-                corner(x0, y1),
+                corner(start, start),
+                corner(end, start),
+                corner(start, end),
+                corner(end, start),
+                corner(end, end),
+                corner(start, end),
             ]
         })
         .collect()
 }
 
-fn create_display_texture(
-    device: &wgpu::Device,
+fn texture_descriptor(
     label: &str,
+    width: u32,
+    height: u32,
     usage: wgpu::TextureUsages,
-) -> wgpu::Texture {
-    device.create_texture(&wgpu::TextureDescriptor {
+) -> wgpu::TextureDescriptor<'_> {
+    wgpu::TextureDescriptor {
         label: Some(label),
         size: wgpu::Extent3d {
-            width: DISPLAY_WIDTH,
-            height: DISPLAY_HEIGHT,
+            width,
+            height,
             depth_or_array_layers: 1,
         },
         mip_level_count: 1,
@@ -241,5 +341,5 @@ fn create_display_texture(
         format: FRAMEBUFFER_FORMAT,
         usage,
         view_formats: &[],
-    })
+    }
 }

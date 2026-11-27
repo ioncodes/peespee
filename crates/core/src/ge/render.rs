@@ -1,6 +1,9 @@
-pub use super::cmd::{ColorFormat, Primitive};
-use crate::ge::cmd::{TexturePixelFormat, TextureStorageMode};
+pub use super::cmd::{
+    ColorFormat, Primitive, TestFunction, TextureFunction, TexturePixelFormat, TextureStorageMode,
+};
 use crate::{Address, Mmio};
+
+const CLUT_OFFSET_ENTRIES: usize = 16;
 
 pub trait Renderer {
     fn submit(&mut self, memory: &Mmio, commands: &[RenderCommand]);
@@ -22,7 +25,7 @@ pub struct Draw {
 pub struct Vertex {
     pub position: [f32; 3],
     pub color: [u8; 4],
-    pub uv: [u16; 2],
+    pub uv: [f32; 2],
 }
 
 pub struct TextureState {
@@ -33,6 +36,7 @@ pub struct TextureState {
     pub format: TexturePixelFormat,
     pub mode: TextureStorageMode,
     pub clut: Option<ClutState>,
+    pub func: TextureFunction,
 }
 
 pub struct ClutState {
@@ -43,8 +47,23 @@ pub struct ClutState {
     pub offset: u8,
 }
 
+impl ClutState {
+    pub fn entry(&self, index: u8) -> usize {
+        ((index >> self.shift) & self.mask) as usize | self.offset as usize * CLUT_OFFSET_ENTRIES
+    }
+}
+
+pub struct AlphaTestState {
+    pub enabled: bool,
+    pub function: TestFunction,
+    pub reference: u8,
+    pub mask: u8,
+}
+
 pub struct RenderState {
     pub texture: Option<TextureState>,
+
+    pub alpha_test: AlphaTestState,
 
     pub framebuffer_address: Address,
     pub framebuffer_width: u32,
