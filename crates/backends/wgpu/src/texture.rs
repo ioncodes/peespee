@@ -1,5 +1,32 @@
 use core::ge::render::{ColorFormat, TexturePixelFormat, TextureState, TextureStorageMode};
-use core::{Memory, Mmio};
+use core::{Address, Memory, Mmio};
+
+#[derive(PartialEq, Eq, Hash)]
+pub(crate) struct TextureKey {
+    address: Address,
+    width: u32,
+    height: u32,
+    stride: u32,
+    format: TexturePixelFormat,
+    clut: u64, // hash of clut content
+}
+
+impl TextureKey {
+    pub(crate) fn from_state(texture: &TextureState) -> Self {
+        Self {
+            address: texture.address,
+            width: texture.width,
+            height: texture.height,
+            stride: texture.stride,
+            format: texture.format,
+            clut: if let Some(clut) = &texture.clut {
+                xxhash_rust::xxh3::xxh3_64(&clut.data)
+            } else {
+                0
+            },
+        }
+    }
+}
 
 pub(crate) fn decode_texture(memory: &Mmio, texture: &TextureState) -> Vec<[u8; 4]> {
     if texture.mode != TextureStorageMode::Normal {

@@ -1,12 +1,15 @@
 use core::Psp;
-use core::display::{DISPLAY_HEIGHT, DISPLAY_WIDTH};
+use core::display::{DISPLAY_HEIGHT, DISPLAY_WIDTH, FRAME_DURATION};
+use core::input::Button;
 use std::path::Path;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
 use winit::event::WindowEvent;
 use winit::event_loop::ActiveEventLoop;
+use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{Window, WindowId};
 
 use crate::present::{Frame, Present};
@@ -14,6 +17,11 @@ use crate::present::{Frame, Present};
 pub struct Emulator<R: Present> {
     psp: Psp,
     frontend: Option<Frontend<R>>,
+    next_frame: Instant,
+
+    title: String,
+    frames: u32,
+    fps_start: Instant,
 }
 
 impl<R: Present> Emulator<R> {
@@ -21,6 +29,13 @@ impl<R: Present> Emulator<R> {
         Self {
             psp: Psp::new(executable, path),
             frontend: None,
+            next_frame: Instant::now(),
+
+            title: core::format::title(executable)
+                .unwrap_or("peespee")
+                .to_owned(),
+            frames: 0,
+            fps_start: Instant::now(),
         }
     }
 }
@@ -32,7 +47,7 @@ impl<R: Present> ApplicationHandler for Emulator<R> {
         }
 
         let attributes = Window::default_attributes()
-            .with_title("peespee")
+            .with_title(&self.title)
             .with_inner_size(LogicalSize::new(DISPLAY_WIDTH * 2, DISPLAY_HEIGHT * 2));
         let window = event_loop
             .create_window(attributes)
@@ -53,9 +68,30 @@ impl<R: Present> ApplicationHandler for Emulator<R> {
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
             WindowEvent::Resized(size) => frontend.resize(size.width, size.height),
+            WindowEvent::KeyboardInput { event, .. } => {
+                if let PhysicalKey::Code(code) = event.physical_key
+                    && let Some(button) = key_button(code)
+                {
+                    self.psp.set_button(button, event.state.is_pressed());
+                }
+            }
             WindowEvent::RedrawRequested => {
                 self.psp.run_frame(&mut frontend.renderer);
                 frontend.render();
+
+                spin_sleep::sleep_until(self.next_frame);
+                self.next_frame = (self.next_frame + FRAME_DURATION).max(Instant::now());
+
+                self.frames += 1;
+                let elapsed = self.fps_start.elapsed();
+                if elapsed >= Duration::from_secs(1) {
+                    let fps = self.frames as f64 / elapsed.as_secs_f64();
+                    frontend
+                        .window
+                        .set_title(&format!("{} - {fps:.1} FPS", self.title));
+                    self.frames = 0;
+                    self.fps_start = Instant::now();
+                }
                 frontend.window.request_redraw();
             }
             _ => {}
@@ -181,4 +217,24 @@ impl<R: Present> Frontend<R> {
         self.queue.submit([encoder.finish()]);
         self.queue.present(frame);
     }
+}
+
+fn key_button(code: KeyCode) -> Option<Button> {
+    let button = match code {
+        KeyCode::ArrowUp => Button::Up,
+        KeyCode::ArrowRight => Button::Right,
+        KeyCode::ArrowDown => Button::Down,
+        KeyCode::ArrowLeft => Button::Left,
+        KeyCode::KeyZ | KeyCode::KeyY => Button::Cross,
+        KeyCode::KeyX => Button::Circle,
+        KeyCode::KeyA => Button::Square,
+        KeyCode::KeyS => Button::Triangle,
+        KeyCode::KeyQ => Button::LeftTrigger,
+        KeyCode::KeyW => Button::RightTrigger,
+        KeyCode::Enter => Button::Start,
+        KeyCode::Backspace => Button::Select,
+        _ => return None,
+    };
+
+    Some(button)
 }

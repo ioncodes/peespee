@@ -25,4 +25,9 @@ impl<M: Memory> Syscall<'_, M> {
         );
         self.set_result(0);
     }
+
+    pub fn wait_for_vblank(&mut self) {
+        self.kernel.vblank_wait = true;
+        self.set_result(0);
+    }
 }

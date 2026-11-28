@@ -12,6 +12,7 @@ pub trait Renderer {
 
 pub enum RenderCommand {
     Draw(Draw),
+    FlushTextures,
 }
 
 pub struct Draw {

@@ -3,6 +3,7 @@ use super::{
     IMPORT_SYSCALL_BASE, INTERRUPT_RETURN_SYSCALL, Kernel, MODULE_RETURN_SYSCALL, SYSCALL,
 };
 use crate::format::Prx;
+use crate::input::Controller;
 use crate::{Address, Cpu, Display, GraphicsEngine, Memory};
 
 const JR_RA: u32 = 0x03E0_0008;
@@ -13,6 +14,7 @@ pub(crate) struct Syscall<'a, M: Memory> {
     pub mmio: &'a mut M,
     pub display: &'a mut Display,
     pub ge: &'a mut GraphicsEngine,
+    pub input: &'a mut Controller,
 }
 
 impl<M: Memory> Syscall<'_, M> {
@@ -118,6 +120,7 @@ impl<M: Memory> Syscall<'_, M> {
             // display
             SCE_DISPLAY_SET_MODE => self.set_display_mode(),
             SCE_DISPLAY_SET_FRAME_BUF => self.set_frame_buffer(),
+            SCE_DISPLAY_WAIT_VBLANK_START => self.wait_for_vblank(),
 
             // util
             SCE_UTILITY_GET_SYSTEM_PARAM_INT => self.get_system_parameter(),
@@ -125,8 +128,8 @@ impl<M: Memory> Syscall<'_, M> {
             // libc
             SCE_KERNEL_LIBC_GETTIMEOFDAY => self.get_time_of_day(),
 
-            // TODO: silent stubs
-            SCE_CTRL_READ_BUFFER_POSITIVE => self.set_result(0),
+            // input
+            SCE_CTRL_READ_BUFFER_POSITIVE => self.read_buffer_positive(),
 
             nid => {
                 let name = nids::name(nid).unwrap_or("???");

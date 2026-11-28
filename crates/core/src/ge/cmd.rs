@@ -1336,7 +1336,7 @@ pub enum DxtExpansion {
 }
 
 #[chapa::bitenum]
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, Hash)]
 pub enum TexturePixelFormat {
     Color5650 = 0b0000,
     Color5551 = 0b0001,

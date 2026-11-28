@@ -20,9 +20,8 @@ impl SoftwareRenderer {
 
 impl Renderer for SoftwareRenderer {
     fn submit(&mut self, _memory: &Mmio, commands: &[RenderCommand]) {
-        for command in commands {
-            let RenderCommand::Draw(draw) = command;
-            todo!("{:?}", draw.primitive);
+        for _command in commands {
+            todo!("fuck");
         }
     }
 

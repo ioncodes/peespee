@@ -41,6 +41,8 @@ pub(crate) struct Kernel {
     interrupted: Option<Cpu>,
     imports: Vec<u32>,
     next_handle: u32,
+
+    pub(crate) vblank_wait: bool,
 }
 
 impl Kernel {
@@ -60,6 +62,7 @@ impl Kernel {
             interrupted: None,
             imports: Vec::new(),
             next_handle: ROOT_STACK.0 + 1,
+            vblank_wait: false,
         }
     }
 

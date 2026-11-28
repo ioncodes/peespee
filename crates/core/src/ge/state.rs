@@ -35,6 +35,9 @@ impl State {
         self.registers[cmd.opcode()] = cmd;
 
         match cmd.opcode() {
+            Opcode::TextureFlush => {
+                self.render_commands.push(RenderCommand::FlushTextures);
+            }
             Opcode::SetVertexData => self.vertex_address = self.relative_address(cmd.vadr()),
             Opcode::ClutLoad => {
                 let cbp = self.registers[Opcode::SetClutBufferBasePoint];

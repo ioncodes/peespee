@@ -2,6 +2,7 @@ pub(crate) mod alloc;
 pub(crate) mod callbacks;
 pub(crate) mod display;
 pub(crate) mod ge;
+pub(crate) mod input;
 pub(crate) mod io;
 pub(crate) mod libc;
 pub(crate) mod stdio;

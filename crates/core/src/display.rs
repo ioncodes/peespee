@@ -1,8 +1,11 @@
+use std::time::Duration;
+
 use crate::Address;
 use crate::ge::render::DisplayFramebuffer;
 
 pub const DISPLAY_WIDTH: u32 = 480;
 pub const DISPLAY_HEIGHT: u32 = 272;
+pub const FRAME_DURATION: Duration = Duration::from_nanos(1_001_000_000 / 60);
 
 pub struct Display {
     pub(crate) framebuffer: DisplayFramebuffer,

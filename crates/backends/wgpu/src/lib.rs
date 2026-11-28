@@ -2,12 +2,15 @@ mod texture;
 
 use core::display::{DISPLAY_HEIGHT, DISPLAY_WIDTH};
 use core::ge::render::{
-    DisplayFramebuffer, Primitive, RenderCommand, Renderer, TestFunction, Vertex,
+    DisplayFramebuffer, Primitive, RenderCommand, Renderer, TestFunction, TextureState, Vertex,
 };
 use core::{Address, Memory, Mmio};
 use std::collections::HashMap;
 
+use rustc_hash::FxHashMap;
 use wgpu::util::DeviceExt;
+
+use crate::texture::TextureKey;
 
 const FRAMEBUFFER_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
@@ -18,6 +21,8 @@ pub struct WgpuRenderer {
 
     framebuffers: HashMap<Address, wgpu::TextureView>,
     displayed: Address,
+
+    texture_cache: FxHashMap<TextureKey, wgpu::TextureView>,
 
     sampler: wgpu::Sampler,
     dummy_view: wgpu::TextureView,
@@ -85,6 +90,7 @@ impl WgpuRenderer {
             pipeline,
             framebuffers: HashMap::new(),
             displayed: Address::NULL,
+            texture_cache: FxHashMap::default(),
             sampler,
             dummy_view,
             display_texture,
@@ -116,29 +122,11 @@ impl WgpuRenderer {
             texture.create_view(&wgpu::TextureViewDescriptor::default())
         })
     }
-}
 
-impl Renderer for WgpuRenderer {
-    fn submit(&mut self, memory: &Mmio, commands: &[RenderCommand]) {
-        let mut encoder = self
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-
-        for command in commands {
-            let RenderCommand::Draw(draw) = command;
-
-            let vertices = match draw.primitive {
-                Primitive::Rectangles => rectangles_to_triangles(&draw.vertices),
-                primitive => {
-                    tracing::error!("unsupported primitive {primitive:?}");
-                    continue;
-                }
-            };
-            if vertices.is_empty() {
-                continue;
-            }
-
-            let uploaded_view = draw.state.texture.as_ref().map(|texture| {
+    fn texture(&mut self, memory: &Mmio, texture: &TextureState) -> wgpu::TextureView {
+        self.texture_cache
+            .entry(TextureKey::from_state(texture))
+            .or_insert_with(|| {
                 let pixels = texture::decode_texture(memory, texture);
                 self.device
                     .create_texture_with_data(
@@ -153,11 +141,45 @@ impl Renderer for WgpuRenderer {
                         bytemuck::cast_slice(&pixels),
                     )
                     .create_view(&wgpu::TextureViewDescriptor::default())
-            });
+            })
+            .clone()
+    }
+}
+
+impl Renderer for WgpuRenderer {
+    fn submit(&mut self, memory: &Mmio, commands: &[RenderCommand]) {
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+
+        for command in commands {
+            let draw = match command {
+                RenderCommand::Draw(draw) => draw,
+                RenderCommand::FlushTextures => {
+                    self.texture_cache.clear();
+                    continue;
+                }
+            };
+
+            let vertices = match draw.primitive {
+                Primitive::Rectangles => rectangles_to_triangles(&draw.vertices),
+                primitive => {
+                    tracing::error!("unsupported primitive {primitive:?}");
+                    continue;
+                }
+            };
+            if vertices.is_empty() {
+                continue;
+            }
+
+            let (texture_enabled, texture_view) = match &draw.state.texture {
+                Some(texture) => (true, self.texture(memory, texture)),
+                None => (false, self.dummy_view.clone()),
+            };
 
             let alpha_test = &draw.state.alpha_test;
             let uniforms = Uniforms {
-                texture_enabled: uploaded_view.is_some(),
+                texture_enabled,
 
                 alpha_test_enabled: alpha_test.enabled,
                 alpha_test_function: alpha_test.function,
@@ -172,14 +194,13 @@ impl Renderer for WgpuRenderer {
                         usage: wgpu::BufferUsages::UNIFORM,
                     });
 
-            let texture_view = uploaded_view.as_ref().unwrap_or(&self.dummy_view);
             let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("draw"),
                 layout: &self.pipeline.get_bind_group_layout(0),
                 entries: &[
                     wgpu::BindGroupEntry {
                         binding: 0,
-                        resource: wgpu::BindingResource::TextureView(texture_view),
+                        resource: wgpu::BindingResource::TextureView(&texture_view),
                     },
                     wgpu::BindGroupEntry {
                         binding: 1,
