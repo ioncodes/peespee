@@ -1,21 +1,19 @@
-use crate::Memory;
-use crate::kernel::{Callback, Syscall};
+use crate::kernel::{Callback, Handle};
+use crate::{Address, Psp};
 
-impl<M: Memory> Syscall<'_, M> {
-    pub fn create_callback(&mut self) {
-        let handle = self.kernel.allocate_handle();
-        let callback = Callback {
-            owner: self.kernel.threads.current_thread,
-            entry: self.arg(1),
-            common: self.arg(2),
-        };
+pub fn create_callback(psp: &mut Psp, _name: Address, entry: u32, common: u32) -> Handle {
+    let handle = psp.kernel.allocate_handle();
+    let callback = Callback {
+        owner: psp.kernel.threads.current.unwrap(),
+        entry,
+        common,
+    };
 
-        self.kernel.callbacks.insert(handle, callback);
-        self.set_result(handle.into());
-    }
+    psp.kernel.callbacks.insert(handle, callback);
+    handle
+}
 
-    pub fn register_exit_callback(&mut self) {
-        self.kernel.exit_callback = Some(self.arg(0).into());
-        self.set_result(0);
-    }
+pub fn register_exit_callback(psp: &mut Psp, callback: Handle) -> u32 {
+    psp.kernel.exit_callback = Some(callback);
+    0
 }

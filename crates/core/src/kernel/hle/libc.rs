@@ -1,17 +1,13 @@
 use std::time::SystemTime;
 
-use crate::Memory;
-use crate::kernel::Syscall;
+use crate::{Address, Memory, Psp};
 
-impl<M: Memory> Syscall<'_, M> {
-    pub fn get_time_of_day(&mut self) {
-        // TODO: handle timezone?
-        let since_epoch = SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .unwrap();
-        self.mmio.write32(self.arg(0), since_epoch.as_secs() as u32);
-        self.mmio
-            .write32(self.arg(0) + 4, since_epoch.subsec_micros());
-        self.set_result(0);
-    }
+pub fn get_time_of_day(psp: &mut Psp, time: Address) -> u32 {
+    // TODO: handle timezone?
+    let since_epoch = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .unwrap();
+    psp.mmio.write32(time, since_epoch.as_secs() as u32);
+    psp.mmio.write32(time + 4, since_epoch.subsec_micros());
+    0
 }

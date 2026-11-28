@@ -1,152 +1,107 @@
+use super::handle::Handle;
+use super::hle::{alloc, callbacks, display, ge, input, io, libc, stdio, sync, threading, util};
 use super::nids::{self, *};
 use super::{
     IMPORT_SYSCALL_BASE, INTERRUPT_RETURN_SYSCALL, Kernel, MODULE_RETURN_SYSCALL, SYSCALL,
 };
+use crate::cpu::{REG_A0, REG_V0};
 use crate::format::Prx;
-use crate::input::Controller;
-use crate::{Address, Cpu, Display, GraphicsEngine, Memory};
+use crate::{Address, Cpu, Memory, Psp};
 
 const JR_RA: u32 = 0x03E0_0008;
 
-pub(crate) struct Syscall<'a, M: Memory> {
-    pub kernel: &'a mut Kernel,
-    pub cpu: &'a mut Cpu,
-    pub mmio: &'a mut M,
-    pub display: &'a mut Display,
-    pub ge: &'a mut GraphicsEngine,
-    pub input: &'a mut Controller,
+pub(crate) fn dispatch(psp: &mut Psp, code: u32) {
+    if code == MODULE_RETURN_SYSCALL {
+        return_from_module(psp);
+        return;
+    }
+
+    if code == INTERRUPT_RETURN_SYSCALL {
+        psp.cpu = psp.kernel.interrupted.take().unwrap();
+        psp.kernel.reschedule(&mut psp.cpu);
+        return;
+    }
+
+    let nid = psp.kernel.imports[(code - IMPORT_SYSCALL_BASE) as usize];
+    match nid {
+        // threading
+        SCE_KERNEL_CREATE_THREAD => threading::create_thread.invoke(psp),
+        SCE_KERNEL_START_THREAD => threading::start_thread.invoke(psp),
+        SCE_KERNEL_EXIT_DELETE_THREAD => threading::exit_delete_thread.invoke(psp),
+        SCE_KERNEL_SLEEP_THREAD_CB => threading::kernel_sleep_thread_callback.invoke(psp),
+        SCE_KERNEL_GET_THREAD_ID => threading::get_thread_id.invoke(psp),
+        SCE_KERNEL_REFER_THREAD_STATUS => threading::refer_thread_status.invoke(psp),
+
+        // callbacks
+        SCE_KERNEL_CREATE_CALLBACK => callbacks::create_callback.invoke(psp),
+        SCE_KERNEL_REGISTER_EXIT_CALLBACK => callbacks::register_exit_callback.invoke(psp),
+
+        // alloc
+        SCE_KERNEL_ALLOC_PARTITION_MEMORY => alloc::alloc_partition_memory.invoke(psp),
+        SCE_KERNEL_FREE_PARTITION_MEMORY => alloc::free_partition_memory.invoke(psp),
+        SCE_KERNEL_GET_BLOCK_HEAD_ADDR => alloc::get_block_address.invoke(psp),
+        SCE_KERNEL_MAX_FREE_MEM_SIZE => alloc::max_free_partition_memory.invoke(psp),
+
+        // mutex
+        SCE_KERNEL_CREATE_LW_MUTEX => sync::create_user_mutex.invoke(psp),
+        SCE_KERNEL_LOCK_LW_MUTEX => sync::lock_user_mutex.invoke(psp),
+        SCE_KERNEL_UNLOCK_LW_MUTEX => sync::unlock_user_mutex.invoke(psp),
+        SCE_KERNEL_DELETE_LW_MUTEX => sync::delete_user_mutex.invoke(psp),
+        SCE_KERNEL_CREATE_SEMA => sync::create_semaphore.invoke(psp),
+        SCE_KERNEL_WAIT_SEMA => sync::wait_semaphore.invoke(psp),
+        SCE_KERNEL_SIGNAL_SEMA => sync::signal_semaphore.invoke(psp),
+
+        // stdio
+        SCE_KERNEL_STDIN => stdio::stdin.invoke(psp),
+        SCE_KERNEL_STDOUT => stdio::stdout.invoke(psp),
+        SCE_KERNEL_STDERR => stdio::stderr.invoke(psp),
+
+        // io
+        SCE_IO_WRITE => io::write.invoke(psp),
+        SCE_IO_READ => io::read.invoke(psp),
+        SCE_IO_OPEN => io::open.invoke(psp),
+        SCE_IO_DOPEN => io::open_dir.invoke(psp),
+        SCE_IO_CLOSE => io::close.invoke(psp),
+        SCE_IO_DCLOSE => io::close.invoke(psp),
+        SCE_IO_DEVCTL => io::device_control.invoke(psp),
+        SCE_IO_CHDIR => io::change_directory.invoke(psp),
+        SCE_IO_LSEEK32 => io::seek32.invoke(psp),
+
+        // ge
+        SCE_GE_EDRAM_GET_ADDR => ge::get_edram_addr.invoke(psp),
+        SCE_GE_LIST_EN_QUEUE => ge::enqueue_display_list.invoke(psp),
+        SCE_GE_LIST_UPDATE_STALL_ADDR => ge::update_stall_address.invoke(psp),
+        SCE_GE_SET_CALLBACK => ge::set_callback.invoke(psp),
+
+        // display
+        SCE_DISPLAY_SET_MODE => display::set_display_mode.invoke(psp),
+        SCE_DISPLAY_SET_FRAME_BUF => display::set_frame_buffer.invoke(psp),
+        SCE_DISPLAY_WAIT_VBLANK_START => display::wait_for_vblank.invoke(psp),
+
+        // util
+        SCE_UTILITY_GET_SYSTEM_PARAM_INT => util::get_system_parameter.invoke(psp),
+
+        // libc
+        SCE_KERNEL_LIBC_GETTIMEOFDAY => libc::get_time_of_day.invoke(psp),
+
+        // input
+        SCE_CTRL_READ_BUFFER_POSITIVE => input::read_buffer_positive.invoke(psp),
+
+        nid => {
+            let name = nids::name(nid).unwrap_or("???");
+            tracing::error!("Unimplemented import {nid:08X} [{name}]");
+            psp.cpu.set_gpr(REG_V0, 0);
+        }
+    }
+
+    psp.kernel.reschedule(&mut psp.cpu);
 }
 
-impl<M: Memory> Syscall<'_, M> {
-    pub fn arg(&self, index: u8) -> u32 {
-        self.cpu.gpr(4 + index)
-    }
-
-    pub fn arg_as_cstr(&self, index: u8) -> String {
-        let mut addr = Address(self.arg(index));
-        let mut bytes = Vec::new();
-
-        loop {
-            let byte = self.mmio.read8(addr);
-            if byte == 0 {
-                break;
-            }
-
-            bytes.push(byte);
-            addr = addr.wrapping_add(1);
-        }
-
-        String::from_utf8_lossy(&bytes).into_owned()
-    }
-
-    pub fn arg_as_str(&self, index: u8, len: usize) -> String {
-        let mut buffer = vec![0u8; len];
-        self.mmio.read(self.arg(index), &mut buffer);
-        String::from_utf8_lossy(&buffer).into_owned()
-    }
-
-    pub fn arg_as_bytes(&self, index: u8, len: usize) -> Vec<u8> {
-        let mut buffer = vec![0u8; len];
-        self.mmio.read(self.arg(index), &mut buffer);
-        buffer
-    }
-
-    pub fn set_result(&mut self, value: u32) {
-        self.cpu.set_gpr(2, value);
-    }
-
-    pub(crate) fn dispatch(&mut self, code: u32) {
-        if code == MODULE_RETURN_SYSCALL {
-            self.return_from_module();
-            return;
-        }
-
-        if code == INTERRUPT_RETURN_SYSCALL {
-            *self.cpu = self.kernel.interrupted.take().unwrap();
-            return;
-        }
-
-        let nid = self.kernel.imports[(code - IMPORT_SYSCALL_BASE) as usize];
-        match nid {
-            // threading
-            SCE_KERNEL_CREATE_THREAD => self.create_thread(),
-            SCE_KERNEL_START_THREAD => self.start_thread(),
-            SCE_KERNEL_EXIT_DELETE_THREAD => self.exit_delete_thread(),
-            SCE_KERNEL_SLEEP_THREAD_CB => self.kernel_sleep_thread_callback(),
-            SCE_KERNEL_GET_THREAD_ID => self.get_thread_id(),
-            SCE_KERNEL_REFER_THREAD_STATUS => self.refer_thread_status(),
-
-            // callbacks
-            SCE_KERNEL_CREATE_CALLBACK => self.create_callback(),
-            SCE_KERNEL_REGISTER_EXIT_CALLBACK => self.register_exit_callback(),
-
-            // alloc
-            SCE_KERNEL_ALLOC_PARTITION_MEMORY => self.alloc_partition_memory(),
-            SCE_KERNEL_FREE_PARTITION_MEMORY => self.free_partition_memory(),
-            SCE_KERNEL_GET_BLOCK_HEAD_ADDR => self.get_block_address(),
-            SCE_KERNEL_MAX_FREE_MEM_SIZE => self.max_free_partition_memory(),
-
-            // mutex
-            SCE_KERNEL_CREATE_LW_MUTEX => self.create_user_mutex(),
-            SCE_KERNEL_LOCK_LW_MUTEX => self.lock_user_mutex(),
-            SCE_KERNEL_UNLOCK_LW_MUTEX => self.unlock_user_mutex(),
-            SCE_KERNEL_DELETE_LW_MUTEX => self.delete_user_mutex(),
-            SCE_KERNEL_CREATE_SEMA => self.create_semaphore(),
-            SCE_KERNEL_WAIT_SEMA => self.wait_semaphore(),
-            SCE_KERNEL_SIGNAL_SEMA => self.signal_semaphore(),
-
-            // stdio
-            SCE_KERNEL_STDIN => self.stdin(),
-            SCE_KERNEL_STDOUT => self.stdout(),
-            SCE_KERNEL_STDERR => self.stderr(),
-
-            // io
-            SCE_IO_WRITE => self.write_io(),
-            SCE_IO_READ => self.read_io(),
-            SCE_IO_OPEN => self.open_io(),
-            SCE_IO_DOPEN => self.open_directory(),
-            SCE_IO_CLOSE => self.close_io(),
-            SCE_IO_DCLOSE => self.close_io(),
-            SCE_IO_DEVCTL => self.device_control(),
-            SCE_IO_CHDIR => self.change_directory(),
-            SCE_IO_LSEEK32 => self.seek_io(),
-
-            // ge
-            SCE_GE_EDRAM_GET_ADDR => self.get_edram_addr(),
-            SCE_GE_LIST_EN_QUEUE => self.enqueue_display_list(),
-            SCE_GE_LIST_UPDATE_STALL_ADDR => self.update_stall_address(),
-            SCE_GE_SET_CALLBACK => self.set_ge_callback(),
-
-            // display
-            SCE_DISPLAY_SET_MODE => self.set_display_mode(),
-            SCE_DISPLAY_SET_FRAME_BUF => self.set_frame_buffer(),
-            SCE_DISPLAY_WAIT_VBLANK_START => self.wait_for_vblank(),
-
-            // util
-            SCE_UTILITY_GET_SYSTEM_PARAM_INT => self.get_system_parameter(),
-
-            // libc
-            SCE_KERNEL_LIBC_GETTIMEOFDAY => self.get_time_of_day(),
-
-            // input
-            SCE_CTRL_READ_BUFFER_POSITIVE => self.read_buffer_positive(),
-
-            nid => {
-                let name = nids::name(nid).unwrap_or("???");
-                tracing::error!("Unimplemented import {nid:08X} [{name}]");
-                self.set_result(0);
-            }
-        }
-    }
-
-    fn return_from_module(&mut self) {
-        // The module entry point returns its status in $v0.
-        let thread = self
-            .kernel
-            .threads
-            .exit_current(self.cpu.gpr(2) as i32, self.cpu);
-        self.kernel.memory.free(thread.stack);
-    }
+fn return_from_module(psp: &mut Psp) {
+    // The module entry point returns its status in $v0.
+    let thread = psp.kernel.threads.exit_current(psp.cpu.gpr(REG_V0) as i32);
+    psp.kernel.memory.free(thread.stack);
+    psp.kernel.reschedule(&mut psp.cpu);
 }
 
 impl Kernel {
@@ -167,5 +122,107 @@ impl Kernel {
                 memory.write32(stub.wrapping_add(4), (code << 6) | SYSCALL);
             }
         }
+    }
+}
+
+pub(crate) trait Handler<Args> {
+    fn invoke(self, psp: &mut Psp);
+}
+
+macro_rules! impl_handler {
+    ($($argument:ident: $Argument:ident),*) => {
+        impl<Function, Output, $($Argument: SyscallArg),*> Handler<($($Argument,)*)> for Function
+        where
+            Function: FnOnce(&mut Psp, $($Argument),*) -> Output,
+            Output: SyscallOutput,
+        {
+            #[allow(unused_mut, unused_variables)]
+            fn invoke(self, psp: &mut Psp) {
+                let mut register = REG_A0;
+                $(let $argument = $Argument::decode(psp, &mut register);)*
+                self(psp, $($argument),*).encode(&mut psp.cpu);
+            }
+        }
+    };
+}
+
+impl_handler!();
+impl_handler!(a0: A0);
+impl_handler!(a0: A0, a1: A1);
+impl_handler!(a0: A0, a1: A1, a2: A2);
+impl_handler!(a0: A0, a1: A1, a2: A2, a3: A3);
+
+pub(crate) trait SyscallArg: Sized {
+    fn decode(psp: &Psp, register: &mut u8) -> Self;
+}
+
+impl SyscallArg for u32 {
+    fn decode(psp: &Psp, register: &mut u8) -> Self {
+        let value = psp.cpu.gpr(*register);
+        *register += 1;
+        value
+    }
+}
+
+impl SyscallArg for i32 {
+    fn decode(psp: &Psp, register: &mut u8) -> Self {
+        u32::decode(psp, register) as i32
+    }
+}
+
+impl SyscallArg for Address {
+    fn decode(psp: &Psp, register: &mut u8) -> Self {
+        u32::decode(psp, register).into()
+    }
+}
+
+impl SyscallArg for Handle {
+    fn decode(psp: &Psp, register: &mut u8) -> Self {
+        u32::decode(psp, register).into()
+    }
+}
+
+impl SyscallArg for String {
+    fn decode(psp: &Psp, register: &mut u8) -> Self {
+        let mut address = Address::decode(psp, register);
+        let mut bytes = Vec::new();
+
+        loop {
+            let byte = psp.mmio.read8(address);
+            if byte == 0 {
+                break;
+            }
+
+            bytes.push(byte);
+            address = address.wrapping_add(1);
+        }
+
+        String::from_utf8_lossy(&bytes).into_owned()
+    }
+}
+
+pub(crate) trait SyscallOutput {
+    fn encode(self, cpu: &mut Cpu);
+}
+
+impl SyscallOutput for () {
+    fn encode(self, _cpu: &mut Cpu) {}
+}
+
+impl SyscallOutput for u32 {
+    fn encode(self, cpu: &mut Cpu) {
+        cpu.set_gpr(REG_V0, self);
+    }
+}
+
+impl SyscallOutput for Address {
+    fn encode(self, cpu: &mut Cpu) {
+        u32::from(self).encode(cpu);
+    }
+}
+
+impl SyscallOutput for Handle {
+    fn encode(self, cpu: &mut Cpu) {
+        u32::from(self).encode(cpu);
     }
 }

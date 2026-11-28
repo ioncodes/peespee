@@ -11,7 +11,7 @@ const STACK_ALIGNMENT: u32 = 16;
 
 pub(crate) struct ThreadManager {
     threads: BTreeMap<Handle, Thread>,
-    pub(super) current_thread: Handle,
+    pub(super) current: Option<Handle>,
 }
 
 impl ThreadManager {
@@ -28,30 +28,53 @@ impl ThreadManager {
 
         Self {
             threads: BTreeMap::from([(ROOT_THREAD, root_thread)]),
-            current_thread: ROOT_THREAD,
+            current: None,
         }
     }
 
     pub(crate) fn create_thread(&mut self, mut thread: Thread, gp: u32) {
-        thread.context.registers[REG_GP as usize] = gp;
+        thread.context.set_gpr(REG_GP, gp);
         self.threads.insert(thread.handle, thread);
     }
 
-    pub(crate) fn exit_current(&mut self, status: i32, cpu: &mut Cpu) -> Thread {
-        let thread = self.threads.remove(&self.current_thread).unwrap();
+    pub(crate) fn exit_current(&mut self, status: i32) -> Thread {
+        let thread = self.threads.remove(&self.current.unwrap()).unwrap();
         tracing::info!(status, thread = %thread.name, "thread exited");
-        self.schedule_next(cpu);
         thread
     }
 
-    pub(crate) fn schedule_next(&mut self, cpu: &mut Cpu) {
-        let ready_threads = self.threads.values().filter(|t| t.ready);
-        if let Some(next_thread) = ready_threads.min_by_key(|t| t.priority) {
-            next_thread.context.restore(cpu);
+    pub(crate) fn sleep_current(&mut self) {
+        let current = self.current.unwrap();
+        self[current].ready = false;
+    }
 
-            self.current_thread = next_thread.handle;
-            tracing::debug!(thread = %next_thread.name, "scheduled next thread");
+    pub(crate) fn reschedule(&mut self, cpu: &mut Cpu) {
+        let running = self
+            .current
+            .and_then(|handle| self.threads.get(&handle))
+            .is_some_and(|thread| thread.ready);
+        if running {
+            return;
         }
+
+        let next = self
+            .threads
+            .values()
+            .filter(|thread| thread.ready)
+            .min_by_key(|thread| thread.priority)
+            .map(|thread| thread.handle);
+        if let Some(current) = self.current
+            && let Some(thread) = self.threads.get_mut(&current)
+        {
+            thread.save_context(cpu);
+        }
+
+        if let Some(next) = next {
+            let thread = &self[next];
+            thread.restore_context(cpu);
+            tracing::debug!(thread = %thread.name, "scheduled next thread");
+        }
+        self.current = next;
     }
 
     pub(crate) fn has_active_threads(&self) -> bool {
@@ -76,7 +99,7 @@ impl IndexMut<Handle> for ThreadManager {
 pub struct Thread {
     pub handle: Handle,
     pub name: String,
-    pub context: ThreadContext,
+    pub context: Cpu,
     pub priority: u8,
     pub ready: bool,
     pub stack: Handle,
@@ -93,9 +116,9 @@ impl Thread {
     ) -> Self {
         tracing::info!(name = %name, addr = format_args!("{:08x}", addr), priority, "thread created");
 
-        let mut context = ThreadContext::new(addr);
-        context.registers[REG_SP as usize] = stack_top;
-        context.registers[REG_RA as usize] = MODULE_RETURN_STUB;
+        let mut context = Cpu::new(addr);
+        context.set_gpr(REG_SP, stack_top);
+        context.set_gpr(REG_RA, MODULE_RETURN_STUB);
 
         Self {
             handle,
@@ -109,40 +132,20 @@ impl Thread {
 
     pub fn push_arguments(&mut self, arguments: &[u8], memory: &mut impl Memory) {
         let arg_size = arguments.len() as u32;
-        let sp = (self.context.registers[REG_SP as usize] - arg_size) & !(STACK_ALIGNMENT - 1);
+        let sp = (self.context.gpr(REG_SP) - arg_size) & !(STACK_ALIGNMENT - 1);
         memory.write(sp, arguments);
 
-        self.context.registers[REG_A0 as usize] = arg_size;
-        self.context.registers[REG_A1 as usize] = sp;
-        self.context.registers[REG_SP as usize] = sp;
-    }
-}
-
-pub struct ThreadContext {
-    pub registers: [u32; 32],
-    pub pc: u32,
-}
-
-impl ThreadContext {
-    pub fn new(pc: u32) -> Self {
-        Self {
-            registers: [0; 32],
-            pc,
-        }
+        self.context.set_gpr(REG_A0, arg_size);
+        self.context.set_gpr(REG_A1, sp);
+        self.context.set_gpr(REG_SP, sp);
     }
 
-    pub fn restore(&self, cpu: &mut Cpu) {
-        for (index, value) in self.registers.iter().enumerate() {
-            cpu.set_gpr(index as u8, *value);
-        }
-        cpu.set_pc(self.pc);
+    pub fn save_context(&mut self, cpu: &Cpu) {
+        self.context = cpu.clone();
     }
 
-    pub fn save(&mut self, cpu: &Cpu) {
-        for (index, value) in self.registers.iter_mut().enumerate() {
-            *value = cpu.gpr(index as u8);
-        }
-        self.pc = cpu.pc();
+    pub fn restore_context(&self, cpu: &mut Cpu) {
+        cpu.clone_from(&self.context);
     }
 }
 

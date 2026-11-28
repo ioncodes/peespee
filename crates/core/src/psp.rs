@@ -5,8 +5,8 @@ use crate::display::FRAME_DURATION;
 use crate::ge::render::Renderer;
 use crate::input::{Button, Controller};
 use crate::kernel::{
-    INTERRUPT_RETURN_STUB, INTERRUPT_RETURN_SYSCALL, Kernel, MODULE_RETURN_STUB,
-    MODULE_RETURN_SYSCALL, SYSCALL, Syscall,
+    self, INTERRUPT_RETURN_STUB, INTERRUPT_RETURN_SYSCALL, Kernel, MODULE_RETURN_STUB,
+    MODULE_RETURN_SYSCALL, SYSCALL,
 };
 use crate::{Cpu, Display, GraphicsEngine, Memory, Mmio, format};
 
@@ -14,12 +14,12 @@ const INSTRUCTIONS_PER_FRAME: u32 =
     (333_000_000 * FRAME_DURATION.as_nanos() / 1_000_000_000) as u32;
 
 pub struct Psp {
-    mmio: Mmio,
-    cpu: Cpu,
-    kernel: Kernel,
-    display: Display,
-    ge: GraphicsEngine,
-    input: Controller,
+    pub(crate) mmio: Mmio,
+    pub(crate) cpu: Cpu,
+    pub(crate) kernel: Kernel,
+    pub(crate) display: Display,
+    pub(crate) ge: GraphicsEngine,
+    pub(crate) input: Controller,
 }
 
 impl Psp {
@@ -40,7 +40,7 @@ impl Psp {
         );
 
         let mut cpu = Cpu::new(0);
-        kernel.threads.schedule_next(&mut cpu);
+        kernel.reschedule(&mut cpu);
 
         Self {
             mmio,
@@ -63,15 +63,7 @@ impl Psp {
             match self.cpu.step(&mut self.mmio) {
                 Outcome::Continue => {}
                 Outcome::Syscall(code) => {
-                    Syscall {
-                        kernel: &mut self.kernel,
-                        cpu: &mut self.cpu,
-                        mmio: &mut self.mmio,
-                        display: &mut self.display,
-                        ge: &mut self.ge,
-                        input: &mut self.input,
-                    }
-                    .dispatch(code);
+                    kernel::dispatch(self, code);
                     self.ge.flush(&self.mmio, renderer);
                     if std::mem::take(&mut self.kernel.vblank_wait) {
                         break;

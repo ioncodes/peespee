@@ -1,55 +1,37 @@
-use crate::Memory;
-use crate::kernel::Syscall;
+use crate::{Address, Psp};
 
-impl<M: Memory> Syscall<'_, M> {
-    // sceKernelCreateLwMutex => Lw = Lightweight = User
-    pub fn create_user_mutex(&mut self) {
-        tracing::error!(name = self.arg_as_cstr(1), "creating user mutex");
-        self.set_result(0);
-    }
+// sceKernelCreateLwMutex => Lw = Lightweight = User
+pub fn create_user_mutex(_psp: &mut Psp, _work_area: Address, name: String) -> u32 {
+    tracing::error!(name, "creating user mutex");
+    0
+}
 
-    pub fn lock_user_mutex(&mut self) {
-        tracing::error!(
-            work_area = format_args!("{:08X}", self.arg(0)),
-            count = self.arg(1),
-            "locking user mutex"
-        );
-        self.set_result(0);
-    }
+pub fn lock_user_mutex(_psp: &mut Psp, work_area: Address, count: u32) -> u32 {
+    tracing::error!(%work_area, count, "locking user mutex");
+    0
+}
 
-    pub fn unlock_user_mutex(&mut self) {
-        tracing::error!(
-            work_area = format_args!("{:08X}", self.arg(0)),
-            count = self.arg(1),
-            "unlocking user mutex"
-        );
-        self.set_result(0);
-    }
+pub fn unlock_user_mutex(_psp: &mut Psp, work_area: Address, count: u32) -> u32 {
+    tracing::error!(%work_area, count, "unlocking user mutex");
+    0
+}
 
-    pub fn delete_user_mutex(&mut self) {
-        tracing::error!(
-            work_area = format_args!("{:08X}", self.arg(0)),
-            "deleting user mutex"
-        );
-        self.set_result(0);
-    }
+pub fn delete_user_mutex(_psp: &mut Psp, work_area: Address) -> u32 {
+    tracing::error!(%work_area, "deleting user mutex");
+    0
+}
 
-    pub fn create_semaphore(&mut self) {
-        tracing::error!(name = self.arg_as_cstr(0), "creating semaphore");
-        self.set_result(0);
-    }
+pub fn create_semaphore(_psp: &mut Psp, name: String) -> u32 {
+    tracing::error!(name, "creating semaphore");
+    0
+}
 
-    pub fn wait_semaphore(&mut self) {
-        tracing::error!(
-            id = self.arg(0),
-            count = self.arg(1),
-            "waiting on semaphore"
-        );
-        self.set_result(0);
-    }
+pub fn wait_semaphore(_psp: &mut Psp, id: u32, count: u32) -> u32 {
+    tracing::error!(id, count, "waiting on semaphore");
+    0
+}
 
-    pub fn signal_semaphore(&mut self) {
-        tracing::error!(id = self.arg(0), count = self.arg(1), "signaling semaphore");
-        self.set_result(0);
-    }
+pub fn signal_semaphore(_psp: &mut Psp, id: u32, count: u32) -> u32 {
+    tracing::error!(id, count, "signaling semaphore");
+    0
 }

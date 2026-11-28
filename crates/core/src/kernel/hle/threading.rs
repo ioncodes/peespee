@@ -1,72 +1,60 @@
-use crate::Memory;
 use crate::cpu::REG_GP;
-use crate::kernel::Syscall;
+use crate::kernel::Handle;
 use crate::kernel::threads::Thread;
+use crate::{Address, Memory, Psp};
 
-impl<M: Memory> Syscall<'_, M> {
-    pub fn create_thread(&mut self) {
-        let handle = self.kernel.allocate_handle();
-        let stack = self.kernel.allocate_handle();
-        let name = self.arg_as_cstr(0);
-        let stack_size = self.arg(3);
-        let stack_top = self.kernel.memory.alloc_high(stack, stack_size, &name) + stack_size;
+pub fn create_thread(
+    psp: &mut Psp,
+    name: String,
+    entry: Address,
+    priority: u32,
+    stack_size: u32,
+) -> Handle {
+    let handle = psp.kernel.allocate_handle();
+    let stack = psp.kernel.allocate_handle();
+    let stack_top = psp.kernel.memory.alloc_high(stack, stack_size, &name) + stack_size;
 
-        let thread = Thread::new(
-            handle,
-            name,
-            self.arg(1),
-            self.arg(2) as u8,
-            stack,
-            stack_top.into(),
-        );
-        self.kernel
-            .threads
-            .create_thread(thread, self.cpu.gpr(REG_GP));
-        self.set_result(handle.into());
-    }
+    let thread = Thread::new(
+        handle,
+        name,
+        entry.into(),
+        priority as u8,
+        stack,
+        stack_top.into(),
+    );
+    psp.kernel
+        .threads
+        .create_thread(thread, psp.cpu.gpr(REG_GP));
+    handle
+}
 
-    pub fn start_thread(&mut self) {
-        let handle = self.arg(0).into();
-        let arg_size = self.arg(1);
-        let arg_addr = self.arg(2);
+pub fn start_thread(psp: &mut Psp, handle: Handle, arg_size: u32, arg_addr: Address) -> u32 {
+    let mut arguments = vec![0; arg_size as usize];
+    psp.mmio.read(arg_addr, &mut arguments);
 
-        let mut arguments = vec![0; arg_size as usize];
-        self.mmio.read(arg_addr, &mut arguments);
+    let thread = &mut psp.kernel.threads[handle];
+    thread.push_arguments(&arguments, &mut psp.mmio);
+    thread.ready = true;
+    tracing::info!(thread = %thread.name, "thread started");
 
-        let thread = &mut self.kernel.threads[handle];
-        thread.push_arguments(&arguments, self.mmio);
-        thread.ready = true;
-        tracing::info!(thread = %thread.name, "thread started");
+    0
+}
 
-        self.set_result(0);
-    }
+pub fn exit_delete_thread(psp: &mut Psp, status: i32) {
+    let thread = psp.kernel.threads.exit_current(status);
+    psp.kernel.memory.free(thread.stack);
+}
 
-    pub fn exit_delete_thread(&mut self) {
-        let thread = self
-            .kernel
-            .threads
-            .exit_current(self.arg(0) as i32, self.cpu);
-        self.kernel.memory.free(thread.stack);
-        self.set_result(0);
-    }
+pub fn kernel_sleep_thread_callback(psp: &mut Psp) -> u32 {
+    psp.kernel.threads.sleep_current();
+    0
+}
 
-    pub fn kernel_sleep_thread_callback(&mut self) {
-        self.set_result(0);
+pub fn get_thread_id(psp: &mut Psp) -> Handle {
+    psp.kernel.threads.current.unwrap()
+}
 
-        let handle = self.kernel.threads.current_thread;
-        let thread = &mut self.kernel.threads[handle];
-        thread.context.save(self.cpu);
-        thread.ready = false;
-
-        self.kernel.threads.schedule_next(self.cpu);
-    }
-
-    pub fn get_thread_id(&mut self) {
-        self.set_result(self.kernel.threads.current_thread.into());
-    }
-
-    pub fn refer_thread_status(&mut self) {
-        // TODO: write SceKernelThreadInfo of thread arg0 to arg1
-        self.set_result(0);
-    }
+pub fn refer_thread_status(_psp: &mut Psp) -> u32 {
+    // TODO: write SceKernelThreadInfo of thread arg0 to arg1
+    0
 }

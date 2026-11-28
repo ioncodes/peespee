@@ -1,28 +1,27 @@
-use crate::Memory;
-use crate::kernel::Syscall;
+use crate::kernel::Handle;
+use crate::{Address, Psp};
 
-impl<M: Memory> Syscall<'_, M> {
-    pub fn alloc_partition_memory(&mut self) {
-        let handle = self.kernel.allocate_handle();
-        self.kernel
-            .memory
-            .alloc(handle, self.arg(3), &self.arg_as_cstr(1));
-        self.set_result(handle.into());
-    }
+pub fn alloc_partition_memory(
+    psp: &mut Psp,
+    _partition: u32,
+    name: String,
+    _kind: u32,
+    size: u32,
+) -> Handle {
+    let handle = psp.kernel.allocate_handle();
+    psp.kernel.memory.alloc(handle, size, &name);
+    handle
+}
 
-    pub fn free_partition_memory(&mut self) {
-        let handle = self.arg(0).into();
-        self.kernel.memory.free(handle);
-        self.set_result(0);
-    }
+pub fn free_partition_memory(psp: &mut Psp, block: Handle) -> u32 {
+    psp.kernel.memory.free(block);
+    0
+}
 
-    pub fn get_block_address(&mut self) {
-        let addr = self.kernel.memory.address_of(self.arg(0).into());
-        self.set_result(addr.into());
-    }
+pub fn get_block_address(psp: &mut Psp, block: Handle) -> Address {
+    psp.kernel.memory.address_of(block)
+}
 
-    pub fn max_free_partition_memory(&mut self) {
-        let size = self.kernel.memory.largest_available_chunk();
-        self.set_result(size);
-    }
+pub fn max_free_partition_memory(psp: &mut Psp) -> u32 {
+    psp.kernel.memory.largest_available_chunk()
 }

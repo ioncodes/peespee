@@ -11,7 +11,7 @@ use std::path::Path;
 
 use handle::Handle;
 use memory::MemoryManager;
-pub(crate) use syscalls::Syscall;
+pub(crate) use syscalls::dispatch;
 use threads::{Callback, ROOT_STACK, ROOT_THREAD, ThreadManager};
 use vfs::Vfs;
 
@@ -82,8 +82,8 @@ impl Kernel {
         self.link_imports(prx, base, memory);
 
         let root_thread = &mut self.threads[ROOT_THREAD];
-        root_thread.context.pc = pc.into();
-        root_thread.context.registers[REG_GP as usize] = gp.into();
+        root_thread.context.set_pc(pc.into());
+        root_thread.context.set_gpr(REG_GP, gp.into());
 
         let argument = format!("{path}\0");
         root_thread.push_arguments(argument.as_bytes(), memory);
@@ -98,6 +98,13 @@ impl Kernel {
             "{game_folder}/{}",
             path.file_name().unwrap().to_str().unwrap()
         )
+    }
+
+    pub(crate) fn reschedule(&mut self, cpu: &mut Cpu) {
+        // do nothing if an interrupt is being handled
+        if self.interrupted.is_none() {
+            self.threads.reschedule(cpu);
+        }
     }
 
     #[inline(always)]
