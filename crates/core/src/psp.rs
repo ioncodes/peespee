@@ -8,7 +8,7 @@ use crate::kernel::{
     self, INTERRUPT_RETURN_STUB, INTERRUPT_RETURN_SYSCALL, Kernel, MODULE_RETURN_STUB,
     MODULE_RETURN_SYSCALL, SYSCALL,
 };
-use crate::{Cpu, Display, GraphicsEngine, Memory, Mmio, format};
+use crate::{Audio, Cpu, Display, GraphicsEngine, Memory, Mmio, format};
 
 const INSTRUCTIONS_PER_FRAME: u32 =
     (333_000_000 * FRAME_DURATION.as_nanos() / 1_000_000_000) as u32;
@@ -20,6 +20,7 @@ pub struct Psp {
     pub(crate) display: Display,
     pub(crate) ge: GraphicsEngine,
     pub(crate) input: Controller,
+    pub(crate) audio: Audio,
 }
 
 impl Psp {
@@ -49,24 +50,25 @@ impl Psp {
             display: Display::new(),
             ge: GraphicsEngine::new(),
             input: Controller::new(),
+            audio: Audio::new(),
         }
     }
 
     pub fn run_frame(&mut self, renderer: &mut impl Renderer) {
-        for _ in 0..INSTRUCTIONS_PER_FRAME {
-            if !self.kernel.threads.has_active_threads() {
-                break;
-            }
+        self.kernel.start_vblank(&mut self.cpu);
 
-            self.kernel.check_interrupt(&mut self.cpu);
+        if self.kernel.threads.has_active_threads() {
+            for _ in 0..INSTRUCTIONS_PER_FRAME {
+                self.kernel.check_interrupt(&mut self.cpu);
 
-            match self.cpu.step(&mut self.mmio) {
-                Outcome::Continue => {}
-                Outcome::Syscall(code) => {
-                    kernel::dispatch(self, code);
-                    self.ge.flush(&self.mmio, renderer);
-                    if std::mem::take(&mut self.kernel.vblank_wait) {
-                        break;
+                match self.cpu.step(&mut self.mmio) {
+                    Outcome::Continue => {}
+                    Outcome::Syscall(code) => {
+                        kernel::dispatch(self, code);
+                        self.ge.flush(&self.mmio, renderer);
+                        if !self.kernel.threads.has_active_threads() {
+                            break;
+                        }
                     }
                 }
             }

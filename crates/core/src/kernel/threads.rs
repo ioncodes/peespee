@@ -24,7 +24,7 @@ impl ThreadManager {
             root_stack,
             root_stack_top,
         );
-        root_thread.ready = true;
+        root_thread.state = ThreadState::Ready;
 
         Self {
             threads: BTreeMap::from([(ROOT_THREAD, root_thread)]),
@@ -43,26 +43,40 @@ impl ThreadManager {
         thread
     }
 
-    pub(crate) fn sleep_current(&mut self) {
+    pub(crate) fn wait_current(&mut self, wait_type: WaitType) {
         let current = self.current.unwrap();
-        self[current].ready = false;
+        self[current].state = ThreadState::Waiting(wait_type);
+    }
+
+    pub(crate) fn wake(&mut self, wait_type: WaitType) {
+        for thread in self.threads.values_mut() {
+            if thread.state == ThreadState::Waiting(wait_type) {
+                thread.state = ThreadState::Ready;
+            }
+        }
     }
 
     pub(crate) fn reschedule(&mut self, cpu: &mut Cpu) {
-        let running = self
+        let best = self
+            .threads
+            .values()
+            .filter(|thread| thread.state == ThreadState::Ready)
+            .min_by_key(|thread| thread.priority);
+        let current = self
             .current
             .and_then(|handle| self.threads.get(&handle))
-            .is_some_and(|thread| thread.ready);
-        if running {
+            .filter(|thread| thread.state == ThreadState::Ready);
+
+        // the running thread keeps the cpu unless a ready thread has a strictly higher priority
+        let next = match (current, best) {
+            (Some(current), Some(best)) if current.priority <= best.priority => Some(current),
+            _ => best,
+        }
+        .map(|thread| thread.handle);
+        if next == self.current {
             return;
         }
 
-        let next = self
-            .threads
-            .values()
-            .filter(|thread| thread.ready)
-            .min_by_key(|thread| thread.priority)
-            .map(|thread| thread.handle);
         if let Some(current) = self.current
             && let Some(thread) = self.threads.get_mut(&current)
         {
@@ -78,7 +92,9 @@ impl ThreadManager {
     }
 
     pub(crate) fn has_active_threads(&self) -> bool {
-        self.threads.values().any(|t| t.ready)
+        self.threads
+            .values()
+            .any(|thread| thread.state == ThreadState::Ready)
     }
 }
 
@@ -101,7 +117,7 @@ pub struct Thread {
     pub name: String,
     pub context: Cpu,
     pub priority: u8,
-    pub ready: bool,
+    pub state: ThreadState,
     pub stack: Handle,
 }
 
@@ -125,7 +141,7 @@ impl Thread {
             name,
             priority,
             context,
-            ready: false,
+            state: ThreadState::Dormant,
             stack,
         }
     }
@@ -153,4 +169,17 @@ pub struct Callback {
     pub owner: Handle,
     pub entry: u32,
     pub common: u32,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ThreadState {
+    Dormant,
+    Ready,
+    Waiting(WaitType),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum WaitType {
+    SleepCallback,
+    Vblank,
 }

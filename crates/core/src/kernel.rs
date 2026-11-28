@@ -12,7 +12,7 @@ use std::path::Path;
 use handle::Handle;
 use memory::MemoryManager;
 pub(crate) use syscalls::dispatch;
-use threads::{Callback, ROOT_STACK, ROOT_THREAD, ThreadManager};
+use threads::{Callback, ROOT_STACK, ROOT_THREAD, ThreadManager, WaitType};
 use vfs::Vfs;
 
 use crate::cpu::{REG_A0, REG_GP, REG_RA};
@@ -41,8 +41,6 @@ pub(crate) struct Kernel {
     interrupted: Option<Cpu>,
     imports: Vec<u32>,
     next_handle: u32,
-
-    pub(crate) vblank_wait: bool,
 }
 
 impl Kernel {
@@ -62,7 +60,6 @@ impl Kernel {
             interrupted: None,
             imports: Vec::new(),
             next_handle: ROOT_STACK.0 + 1,
-            vblank_wait: false,
         }
     }
 
@@ -98,6 +95,11 @@ impl Kernel {
             "{game_folder}/{}",
             path.file_name().unwrap().to_str().unwrap()
         )
+    }
+
+    pub(crate) fn start_vblank(&mut self, cpu: &mut Cpu) {
+        self.threads.wake(WaitType::Vblank);
+        self.reschedule(cpu);
     }
 
     pub(crate) fn reschedule(&mut self, cpu: &mut Cpu) {

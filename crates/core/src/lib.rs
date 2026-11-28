@@ -1,3 +1,4 @@
+pub mod audio;
 pub mod cpu;
 pub mod display;
 pub mod format;
@@ -7,6 +8,7 @@ mod kernel;
 pub mod mmio;
 pub mod psp;
 
+pub use audio::Audio;
 pub use cpu::Cpu;
 pub use display::Display;
 pub use ge::GraphicsEngine;

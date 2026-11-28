@@ -1,4 +1,5 @@
 use crate::ge::render::DisplayFramebuffer;
+use crate::kernel::threads::WaitType;
 use crate::{Address, Psp};
 
 pub fn set_display_mode(_psp: &mut Psp, mode: u32, width: u32, height: u32) -> u32 {
@@ -20,6 +21,6 @@ pub fn set_frame_buffer(psp: &mut Psp, address: Address, stride: u32) -> u32 {
 }
 
 pub fn wait_for_vblank(psp: &mut Psp) -> u32 {
-    psp.kernel.vblank_wait = true;
+    psp.kernel.threads.wait_current(WaitType::Vblank);
     0
 }

@@ -1,6 +1,6 @@
 use crate::cpu::REG_GP;
 use crate::kernel::Handle;
-use crate::kernel::threads::Thread;
+use crate::kernel::threads::{Thread, ThreadState, WaitType};
 use crate::{Address, Memory, Psp};
 
 pub fn create_thread(
@@ -34,7 +34,7 @@ pub fn start_thread(psp: &mut Psp, handle: Handle, arg_size: u32, arg_addr: Addr
 
     let thread = &mut psp.kernel.threads[handle];
     thread.push_arguments(&arguments, &mut psp.mmio);
-    thread.ready = true;
+    thread.state = ThreadState::Ready;
     tracing::info!(thread = %thread.name, "thread started");
 
     0
@@ -46,7 +46,7 @@ pub fn exit_delete_thread(psp: &mut Psp, status: i32) {
 }
 
 pub fn kernel_sleep_thread_callback(psp: &mut Psp) -> u32 {
-    psp.kernel.threads.sleep_current();
+    psp.kernel.threads.wait_current(WaitType::SleepCallback);
     0
 }
 

@@ -1,9 +1,12 @@
 use super::handle::Handle;
-use super::hle::{alloc, callbacks, display, ge, input, io, libc, stdio, sync, threading, util};
+use super::hle::{
+    alloc, audio, callbacks, display, ge, input, io, libc, stdio, sync, threading, util,
+};
 use super::nids::{self, *};
 use super::{
     IMPORT_SYSCALL_BASE, INTERRUPT_RETURN_SYSCALL, Kernel, MODULE_RETURN_SYSCALL, SYSCALL,
 };
+use crate::audio::AudioFormat;
 use crate::cpu::{REG_A0, REG_V0};
 use crate::format::Prx;
 use crate::{Address, Cpu, Memory, Psp};
@@ -86,6 +89,10 @@ pub(crate) fn dispatch(psp: &mut Psp, code: u32) {
 
         // input
         SCE_CTRL_READ_BUFFER_POSITIVE => input::read_buffer_positive.invoke(psp),
+
+        // audio
+        SCE_AUDIO_CH_RESERVE => audio::reserve_channel.invoke(psp),
+        SCE_AUDIO_OUTPUT_PANNED_BLOCKING => audio::output_panned_blocking.invoke(psp),
 
         nid => {
             let name = nids::name(nid).unwrap_or("???");
@@ -177,6 +184,12 @@ impl SyscallArg for Address {
 }
 
 impl SyscallArg for Handle {
+    fn decode(psp: &Psp, register: &mut u8) -> Self {
+        u32::decode(psp, register).into()
+    }
+}
+
+impl SyscallArg for AudioFormat {
     fn decode(psp: &Psp, register: &mut u8) -> Self {
         u32::decode(psp, register).into()
     }
