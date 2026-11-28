@@ -9,8 +9,17 @@ const VIDEO_MEMORY_SIZE: usize = 0x20_0000;
 const MAIN_MEMORY_SIZE: usize = 0x200_0000;
 const EXCEPTION_VECTORS_SIZE: usize = 0x10_0000;
 
+const SCRATCHPAD_ADDR: u32 = 0x0001_0000;
 pub const VRAM_ADDR: u32 = 0x0400_0000;
 pub const MAIN_MEMORY_ADDR: u32 = 0x0800_0000;
+const EXCEPTION_VECTORS_ADDR: u32 = 0x1fc0_0000;
+
+const SCRATCHPAD_END: u32 = SCRATCHPAD_ADDR + SCRATCHPAD_SIZE as u32;
+const VRAM_END: u32 = VRAM_ADDR + VIDEO_MEMORY_SIZE as u32;
+const MAIN_MEMORY_END: u32 = MAIN_MEMORY_ADDR + MAIN_MEMORY_SIZE as u32;
+const EXCEPTION_VECTORS_END: u32 = EXCEPTION_VECTORS_ADDR + EXCEPTION_VECTORS_SIZE as u32;
+
+const PHYSICAL_ADDRESS_MASK: u32 = 0x3fff_ffff;
 
 pub struct Mmio {
     scratchpad: Vec<u8>,
@@ -32,16 +41,36 @@ impl Mmio {
     }
 }
 
-impl Memory for Mmio {
-    fn read8(&self, addr: impl Into<Address>) -> u8 {
-        let addr = u32::from(addr.into()) & 0x3fff_ffff;
+impl Mmio {
+    // the backing memory from addr to the end of its region, None for MMIO
+    fn memory(&self, addr: u32) -> Option<&[u8]> {
+        let (memory, base) = match addr {
+            SCRATCHPAD_ADDR..SCRATCHPAD_END => (&self.scratchpad, SCRATCHPAD_ADDR),
+            VRAM_ADDR..VRAM_END => (&self.video_memory, VRAM_ADDR),
+            MAIN_MEMORY_ADDR..MAIN_MEMORY_END => (&self.main_memory, MAIN_MEMORY_ADDR),
+            EXCEPTION_VECTORS_ADDR..EXCEPTION_VECTORS_END => {
+                (&self.exception_vectors, EXCEPTION_VECTORS_ADDR)
+            }
+            _ => return None,
+        };
+        Some(&memory[(addr - base) as usize..])
+    }
+
+    fn memory_mut(&mut self, addr: u32) -> Option<&mut [u8]> {
+        let (memory, base) = match addr {
+            SCRATCHPAD_ADDR..SCRATCHPAD_END => (&mut self.scratchpad, SCRATCHPAD_ADDR),
+            VRAM_ADDR..VRAM_END => (&mut self.video_memory, VRAM_ADDR),
+            MAIN_MEMORY_ADDR..MAIN_MEMORY_END => (&mut self.main_memory, MAIN_MEMORY_ADDR),
+            EXCEPTION_VECTORS_ADDR..EXCEPTION_VECTORS_END => {
+                (&mut self.exception_vectors, EXCEPTION_VECTORS_ADDR)
+            }
+            _ => return None,
+        };
+        Some(&mut memory[(addr - base) as usize..])
+    }
+
+    fn read_io(&self, addr: u32) -> u8 {
         match addr {
-            // Normal memory stuff
-            0x0001_0000..=0x0001_3fff => self.scratchpad[(addr - 0x0001_0000) as usize],
-            0x0400_0000..=0x041f_ffff => self.video_memory[(addr - 0x0400_0000) as usize],
-            0x0800_0000..=0x09ff_ffff => self.main_memory[(addr - 0x0800_0000) as usize],
-            0x1fc0_0000..=0x1fcf_ffff => self.exception_vectors[(addr - 0x1fc0_0000) as usize],
-            // MMIO
             0x1c00_0000..=0x1fbf_ffff | 0x1fd0_0000..=0x1fd0_ffff => {
                 tracing::error!("MMIO read8 at address {:08x}", addr);
                 self.io_readback.get(&addr).copied().unwrap_or(0)
@@ -50,17 +79,8 @@ impl Memory for Mmio {
         }
     }
 
-    fn write8(&mut self, addr: impl Into<Address>, value: u8) {
-        let addr = u32::from(addr.into()) & 0x3fff_ffff;
+    fn write_io(&mut self, addr: u32, value: u8) {
         match addr {
-            // Normal memory stuff
-            0x0001_0000..=0x0001_3fff => self.scratchpad[(addr - 0x0001_0000) as usize] = value,
-            0x0400_0000..=0x041f_ffff => self.video_memory[(addr - 0x0400_0000) as usize] = value,
-            0x0800_0000..=0x09ff_ffff => self.main_memory[(addr - 0x0800_0000) as usize] = value,
-            0x1fc0_0000..=0x1fcf_ffff => {
-                self.exception_vectors[(addr - 0x1fc0_0000) as usize] = value
-            }
-            // MMIO
             0x1c00_0000..=0x1fbf_ffff | 0x1fd0_0000..=0x1fd0_ffff => {
                 tracing::error!("MMIO write8 at address {:08x} = {:02x}", addr, value);
                 self.io_readback.insert(addr, value);
@@ -70,45 +90,75 @@ impl Memory for Mmio {
     }
 }
 
-pub trait Memory {
-    fn read8(&self, addr: impl Into<Address>) -> u8;
-    fn write8(&mut self, addr: impl Into<Address>, value: u8);
+impl Memory for Mmio {
+    fn read8(&self, addr: impl Into<Address>) -> u8 {
+        let addr = u32::from(addr.into()) & PHYSICAL_ADDRESS_MASK;
+        match self.memory(addr) {
+            Some(memory) => memory[0],
+            None => self.read_io(addr),
+        }
+    }
+
+    fn write8(&mut self, addr: impl Into<Address>, value: u8) {
+        let addr = u32::from(addr.into()) & PHYSICAL_ADDRESS_MASK;
+        match self.memory_mut(addr) {
+            Some(memory) => memory[0] = value,
+            None => self.write_io(addr, value),
+        }
+    }
 
     fn read16(&self, addr: impl Into<Address>) -> u16 {
-        let addr = addr.into();
-        let low = self.read8(addr) as u16;
-        let high = self.read8(addr.wrapping_add(1)) as u16;
-        (high << 8) | low
+        let addr = u32::from(addr.into()) & PHYSICAL_ADDRESS_MASK;
+        match self.memory(addr) {
+            Some(memory) => u16::from_le_bytes([memory[0], memory[1]]),
+            None => u16::from_le_bytes(std::array::from_fn(|offset| {
+                self.read_io(addr + offset as u32)
+            })),
+        }
     }
 
     fn write16(&mut self, addr: impl Into<Address>, value: u16) {
-        let addr = addr.into();
-        let low = (value & 0xff) as u8;
-        let high = (value >> 8) as u8;
-        self.write8(addr, low);
-        self.write8(addr.wrapping_add(1), high);
+        let addr = u32::from(addr.into()) & PHYSICAL_ADDRESS_MASK;
+        match self.memory_mut(addr) {
+            Some(memory) => memory[..2].copy_from_slice(&value.to_le_bytes()),
+            None => {
+                for (offset, byte) in value.to_le_bytes().into_iter().enumerate() {
+                    self.write_io(addr + offset as u32, byte);
+                }
+            }
+        }
     }
 
     fn read32(&self, addr: impl Into<Address>) -> u32 {
-        let addr = addr.into();
-        let b0 = self.read8(addr) as u32;
-        let b1 = self.read8(addr.wrapping_add(1)) as u32;
-        let b2 = self.read8(addr.wrapping_add(2)) as u32;
-        let b3 = self.read8(addr.wrapping_add(3)) as u32;
-        (b3 << 24) | (b2 << 16) | (b1 << 8) | b0
+        let addr = u32::from(addr.into()) & PHYSICAL_ADDRESS_MASK;
+        match self.memory(addr) {
+            Some(memory) => u32::from_le_bytes([memory[0], memory[1], memory[2], memory[3]]),
+            None => u32::from_le_bytes(std::array::from_fn(|offset| {
+                self.read_io(addr + offset as u32)
+            })),
+        }
     }
 
     fn write32(&mut self, addr: impl Into<Address>, value: u32) {
-        let addr = addr.into();
-        let b0 = (value & 0xff) as u8;
-        let b1 = ((value >> 8) & 0xff) as u8;
-        let b2 = ((value >> 16) & 0xff) as u8;
-        let b3 = ((value >> 24) & 0xff) as u8;
-        self.write8(addr, b0);
-        self.write8(addr.wrapping_add(1), b1);
-        self.write8(addr.wrapping_add(2), b2);
-        self.write8(addr.wrapping_add(3), b3);
+        let addr = u32::from(addr.into()) & PHYSICAL_ADDRESS_MASK;
+        match self.memory_mut(addr) {
+            Some(memory) => memory[..4].copy_from_slice(&value.to_le_bytes()),
+            None => {
+                for (offset, byte) in value.to_le_bytes().into_iter().enumerate() {
+                    self.write_io(addr + offset as u32, byte);
+                }
+            }
+        }
     }
+}
+
+pub trait Memory {
+    fn read8(&self, addr: impl Into<Address>) -> u8;
+    fn write8(&mut self, addr: impl Into<Address>, value: u8);
+    fn read16(&self, addr: impl Into<Address>) -> u16;
+    fn write16(&mut self, addr: impl Into<Address>, value: u16);
+    fn read32(&self, addr: impl Into<Address>) -> u32;
+    fn write32(&mut self, addr: impl Into<Address>, value: u32);
 
     fn read(&self, addr: impl Into<Address>, buffer: &mut [u8]) {
         let addr = addr.into();

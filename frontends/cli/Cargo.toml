@@ -7,6 +7,7 @@ edition = "2024"
 core = { path = "../../crates/core" }
 software-renderer = { path = "../../crates/backends/software" }
 wgpu-renderer = { path = "../../crates/backends/wgpu" }
+cpal-audio = { path = "../../crates/backends/cpal" }
 pollster = "1.0.2"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 wgpu = "30.0.2"

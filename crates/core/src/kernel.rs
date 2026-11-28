@@ -41,6 +41,8 @@ pub(crate) struct Kernel {
     interrupted: Option<Cpu>,
     imports: Vec<u32>,
     next_handle: u32,
+
+    pub(crate) controller_sampled: bool,
 }
 
 impl Kernel {
@@ -60,6 +62,7 @@ impl Kernel {
             interrupted: None,
             imports: Vec::new(),
             next_handle: ROOT_STACK.0 + 1,
+            controller_sampled: false,
         }
     }
 
@@ -97,8 +100,14 @@ impl Kernel {
         )
     }
 
+    pub(crate) fn wake_audio(&mut self, channel: usize) {
+        self.threads.wake(WaitType::Audio(channel));
+    }
+
     pub(crate) fn start_vblank(&mut self, cpu: &mut Cpu) {
         self.threads.wake(WaitType::Vblank);
+        // the controller is sampled at every vblank and a blocked read consumes that sample
+        self.controller_sampled = !self.threads.wake(WaitType::ControllerSample);
         self.reschedule(cpu);
     }
 

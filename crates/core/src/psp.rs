@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use crate::audio::AudioOutput;
 use crate::cpu::Outcome;
 use crate::display::FRAME_DURATION;
 use crate::ge::render::Renderer;
@@ -54,7 +55,7 @@ impl Psp {
         }
     }
 
-    pub fn run_frame(&mut self, renderer: &mut impl Renderer) {
+    pub fn run_frame(&mut self, renderer: &mut impl Renderer, audio: &mut impl AudioOutput) {
         self.kernel.start_vblank(&mut self.cpu);
 
         if self.kernel.threads.has_active_threads() {
@@ -72,6 +73,12 @@ impl Psp {
                     }
                 }
             }
+        }
+
+        // woken threads are scheduled by start_vblank at the beginning of the next frame
+        self.audio.mix_frame(audio);
+        for channel in self.audio.idle_channels() {
+            self.kernel.wake_audio(channel);
         }
 
         renderer.present(&self.mmio, &self.display.framebuffer);

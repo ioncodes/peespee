@@ -48,12 +48,15 @@ impl ThreadManager {
         self[current].state = ThreadState::Waiting(wait_type);
     }
 
-    pub(crate) fn wake(&mut self, wait_type: WaitType) {
+    pub(crate) fn wake(&mut self, wait_type: WaitType) -> bool {
+        let mut woken = false;
         for thread in self.threads.values_mut() {
             if thread.state == ThreadState::Waiting(wait_type) {
                 thread.state = ThreadState::Ready;
+                woken = true;
             }
         }
+        woken
     }
 
     pub(crate) fn reschedule(&mut self, cpu: &mut Cpu) {
@@ -182,4 +185,6 @@ pub enum ThreadState {
 pub enum WaitType {
     SleepCallback,
     Vblank,
+    ControllerSample,
+    Audio(usize),
 }

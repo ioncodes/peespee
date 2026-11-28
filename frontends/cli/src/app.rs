@@ -5,6 +5,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use cpal_audio::CpalAudio;
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
 use winit::event::WindowEvent;
@@ -16,6 +17,7 @@ use crate::present::{Frame, Present};
 
 pub struct Emulator<R: Present> {
     psp: Psp,
+    audio: CpalAudio,
     frontend: Option<Frontend<R>>,
     next_frame: Instant,
 
@@ -28,6 +30,7 @@ impl<R: Present> Emulator<R> {
     pub fn new(executable: &[u8], path: &Path) -> Self {
         Self {
             psp: Psp::new(executable, path),
+            audio: CpalAudio::new(),
             frontend: None,
             next_frame: Instant::now(),
 
@@ -76,7 +79,7 @@ impl<R: Present> ApplicationHandler for Emulator<R> {
                 }
             }
             WindowEvent::RedrawRequested => {
-                self.psp.run_frame(&mut frontend.renderer);
+                self.psp.run_frame(&mut frontend.renderer, &mut self.audio);
                 frontend.render();
 
                 spin_sleep::sleep_until(self.next_frame);

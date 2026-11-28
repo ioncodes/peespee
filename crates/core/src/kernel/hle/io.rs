@@ -63,5 +63,9 @@ pub fn close(psp: &mut Psp, fd: u32) -> u32 {
 }
 
 pub fn seek32(psp: &mut Psp, fd: u32, offset: i32, whence: u32) -> u32 {
+    psp.kernel.vfs.seek(fd, offset as i64, whence) as u32
+}
+
+pub fn seek64(psp: &mut Psp, fd: u32, offset: i64, whence: u32) -> u64 {
     psp.kernel.vfs.seek(fd, offset, whence)
 }

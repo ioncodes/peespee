@@ -7,7 +7,7 @@ use super::{
     IMPORT_SYSCALL_BASE, INTERRUPT_RETURN_SYSCALL, Kernel, MODULE_RETURN_SYSCALL, SYSCALL,
 };
 use crate::audio::AudioFormat;
-use crate::cpu::{REG_A0, REG_V0};
+use crate::cpu::{REG_A0, REG_V0, REG_V1};
 use crate::format::Prx;
 use crate::{Address, Cpu, Memory, Psp};
 
@@ -68,6 +68,7 @@ pub(crate) fn dispatch(psp: &mut Psp, code: u32) {
         SCE_IO_DCLOSE => io::close.invoke(psp),
         SCE_IO_DEVCTL => io::device_control.invoke(psp),
         SCE_IO_CHDIR => io::change_directory.invoke(psp),
+        SCE_IO_LSEEK => io::seek64.invoke(psp),
         SCE_IO_LSEEK32 => io::seek32.invoke(psp),
 
         // ge
@@ -88,6 +89,7 @@ pub(crate) fn dispatch(psp: &mut Psp, code: u32) {
         SCE_KERNEL_LIBC_GETTIMEOFDAY => libc::get_time_of_day.invoke(psp),
 
         // input
+        SCE_CTRL_SET_SAMPLING_CYCLE => input::set_sampling_cycle.invoke(psp),
         SCE_CTRL_READ_BUFFER_POSITIVE => input::read_buffer_positive.invoke(psp),
 
         // audio
@@ -177,6 +179,16 @@ impl SyscallArg for i32 {
     }
 }
 
+// a 64 bit argument occupies an aligned register pair with the low word first
+impl SyscallArg for i64 {
+    fn decode(psp: &Psp, register: &mut u8) -> Self {
+        *register = register.next_multiple_of(2);
+        let low = u32::decode(psp, register) as u64;
+        let high = u32::decode(psp, register) as u64;
+        ((high << 32) | low) as i64
+    }
+}
+
 impl SyscallArg for Address {
     fn decode(psp: &Psp, register: &mut u8) -> Self {
         u32::decode(psp, register).into()
@@ -225,6 +237,13 @@ impl SyscallOutput for () {
 impl SyscallOutput for u32 {
     fn encode(self, cpu: &mut Cpu) {
         cpu.set_gpr(REG_V0, self);
+    }
+}
+
+impl SyscallOutput for u64 {
+    fn encode(self, cpu: &mut Cpu) {
+        cpu.set_gpr(REG_V0, self as u32);
+        cpu.set_gpr(REG_V1, (self >> 32) as u32);
     }
 }
 

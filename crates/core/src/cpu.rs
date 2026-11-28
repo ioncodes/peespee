@@ -5,6 +5,7 @@ mod interpreter;
 use crate::cpu::interpreter::Interpreter;
 
 pub const REG_V0: u8 = 2;
+pub const REG_V1: u8 = 3;
 pub const REG_A0: u8 = 4;
 pub const REG_A1: u8 = 5;
 pub const REG_GP: u8 = 28;

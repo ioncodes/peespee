@@ -24,6 +24,12 @@ impl<M: crate::Memory> Interpreter<'_, M> {
     fn jump(&mut self, target: u32) {
         self.cpu.next_pc = target;
     }
+
+    // a branch likely that is not taken nullifies its delay slot
+    fn skip_delay_slot(&mut self) {
+        self.cpu.pc = self.cpu.next_pc;
+        self.cpu.next_pc = self.cpu.next_pc.wrapping_add(4);
+    }
 }
 
 impl<M: crate::Memory> Ops for Interpreter<'_, M> {
@@ -237,10 +243,7 @@ impl<M: crate::Memory> Ops for Interpreter<'_, M> {
             | BranchKind::Bltzl
             | BranchKind::Bgezl
             | BranchKind::Bltzall
-            | BranchKind::Bgezall => {
-                self.cpu.pc = self.cpu.next_pc;
-                self.cpu.next_pc = self.cpu.next_pc.wrapping_add(4);
-            }
+            | BranchKind::Bgezall => self.skip_delay_slot(),
             _ => {}
         }
     }
@@ -429,6 +432,19 @@ impl<M: crate::Memory> Ops for Interpreter<'_, M> {
                 let value = f32::from_bits(self.cpu.fpr(instr.fs())).round_ties_even();
                 self.cpu.set_fpr(instr.fd(), value as i32 as u32);
             }
+            FpuKind::CLtS => {
+                let fs = f32::from_bits(self.cpu.fpr(instr.fs()));
+                let ft = f32::from_bits(self.cpu.fpr(instr.ft()));
+                self.cpu.fpu.set_condition(fs < ft);
+            }
+            FpuKind::Bc1t | FpuKind::Bc1tl if self.cpu.fpu.condition() => {
+                self.jump(self.cpu.pc.wrapping_add_signed(instr.offset()));
+            }
+            FpuKind::Bc1f | FpuKind::Bc1fl if !self.cpu.fpu.condition() => {
+                self.jump(self.cpu.pc.wrapping_add_signed(instr.offset()));
+            }
+            FpuKind::Bc1fl | FpuKind::Bc1tl => self.skip_delay_slot(),
+            FpuKind::Bc1f | FpuKind::Bc1t => {}
             _ => todo!("{op:?} ({:08x})", instr.0),
         }
     }

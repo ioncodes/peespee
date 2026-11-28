@@ -99,11 +99,11 @@ impl Vfs {
         }
     }
 
-    pub fn seek(&mut self, fd: u32, offset: i32, whence: u32) -> u32 {
+    pub fn seek(&mut self, fd: u32, offset: i64, whence: u32) -> u64 {
         if let Some(file) = self.fds.get_mut(&fd) {
             file.seek(offset, whence)
         } else {
-            SCE_KERNEL_ERROR_BADF
+            SCE_KERNEL_ERROR_BADF as u64
         }
     }
 
@@ -237,16 +237,17 @@ impl OpenFile {
         }
     }
 
-    fn seek(&mut self, offset: i32, whence: u32) -> u32 {
+    fn seek(&mut self, offset: i64, whence: u32) -> u64 {
         match self {
-            Self::Host(file) => match whence {
-                0 => file.seek(std::io::SeekFrom::Start(offset as u64)).unwrap() as u32,
-                1 => file
-                    .seek(std::io::SeekFrom::Current(offset as i64))
-                    .unwrap() as u32,
-                2 => file.seek(std::io::SeekFrom::End(offset as i64)).unwrap() as u32,
-                _ => unimplemented!("sceIoLseek with whence {whence}"),
-            },
+            Self::Host(file) => {
+                let position = match whence {
+                    0 => std::io::SeekFrom::Start(offset as u64),
+                    1 => std::io::SeekFrom::Current(offset),
+                    2 => std::io::SeekFrom::End(offset),
+                    _ => unimplemented!("sceIoLseek with whence {whence}"),
+                };
+                file.seek(position).unwrap()
+            }
             Self::Virt(cursor) => unimplemented!(),
             Self::Directory => unimplemented!("sceIoLseek on a directory descriptor"),
         }

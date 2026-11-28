@@ -1,4 +1,5 @@
 use crate::audio::AudioFormat;
+use crate::kernel::threads::WaitType;
 use crate::{Address, Memory, Psp};
 
 const PSP_AUDIO_NEXT_CHANNEL: i32 = -1;
@@ -24,7 +25,12 @@ pub fn output_panned_blocking(
     let mut samples = vec![0i16; channel.buffer_len()];
     psp.mmio
         .read(buffer, bytemuck::cast_slice_mut(&mut samples));
-    channel.queue_samples(samples, left_volume, right_volume);
+    channel.queue_samples(&samples, left_volume, right_volume);
+    if channel.is_busy() {
+        psp.kernel
+            .threads
+            .wait_current(WaitType::Audio(channel_id as usize));
+    }
 
     0
 }
