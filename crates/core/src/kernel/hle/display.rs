@@ -18,7 +18,7 @@ impl<M: Memory> Syscall<'_, M> {
             address: Address(self.arg(0)).physical(),
             stride: self.arg(1),
         };
-        tracing::info!(
+        tracing::trace!(
             %self.display.framebuffer.address,
             self.display.framebuffer.stride,
             "frame buffer set"

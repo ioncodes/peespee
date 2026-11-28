@@ -50,12 +50,12 @@ impl Vfs {
         };
 
         let Some(file) = handler.open(rel, flags) else {
-            tracing::warn!(path = %resolved, "file does not exist");
+            tracing::debug!(path = %resolved, "file does not exist");
             return SCE_ERROR_ERRNO_ENOENT;
         };
 
         let fd = self.insert(file);
-        tracing::info!(fd, path = %resolved, "opening file");
+        tracing::debug!(fd, path = %resolved, "opening file");
 
         fd
     }
@@ -63,12 +63,12 @@ impl Vfs {
     pub fn open_directory(&mut self, path: &str) -> u32 {
         let resolved = self.resolve(path);
         if !self.is_directory(&resolved) {
-            tracing::warn!(path = %resolved, "directory does not exist");
+            tracing::debug!(path = %resolved, "directory does not exist");
             return SCE_ERROR_ERRNO_ENOENT;
         }
 
         let fd = self.insert(OpenFile::Directory);
-        tracing::info!(fd, path = %resolved, "opening directory");
+        tracing::debug!(fd, path = %resolved, "opening directory");
 
         fd
     }

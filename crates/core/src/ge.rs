@@ -47,7 +47,7 @@ impl GraphicsEngine {
         let handle = self.next_id;
         self.next_id += 1;
 
-        tracing::debug!("Queued display list: {}", address);
+        tracing::trace!("Queued display list: {}", address);
         debug_assert!(self.display_lists.len() < 64);
 
         self.display_lists.insert(
@@ -100,7 +100,7 @@ impl GraphicsEngine {
 
         while list.stall_address == Address::NULL || list.address != list.stall_address {
             let cmd = Command::from(memory.read32(list.address));
-            tracing::debug!("Executing command: {:?}", cmd);
+            tracing::trace!("Executing command: {:?}", cmd);
 
             if matches!(cmd.opcode(), Opcode::EndReading) {
                 break;

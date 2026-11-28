@@ -69,7 +69,7 @@ impl MemoryManager {
             "cannot allocate block {name} at {start}..{end}, range is not free"
         );
 
-        tracing::info!(%handle, %addr, size = format_args!("{size:08X}"), name, "allocating block");
+        tracing::debug!(%handle, %addr, size = format_args!("{size:08X}"), name, "allocating block");
 
         self.handles.insert(handle, start);
         self.user.blocks.insert(
@@ -86,7 +86,7 @@ impl MemoryManager {
             .handles
             .remove(&handle)
             .expect("unknown memory block handle");
-        tracing::info!(%handle, %addr, name = self.user.blocks[&addr].name, "freeing block");
+        tracing::debug!(%handle, %addr, name = self.user.blocks[&addr].name, "freeing block");
         self.user.blocks.remove(&addr);
     }
 

@@ -110,7 +110,7 @@ impl Kernel {
             return;
         };
 
-        tracing::debug!(entry = %interrupt.entry, arguments = ?interrupt.arguments, "entering interrupt handler");
+        tracing::trace!(entry = %interrupt.entry, arguments = ?interrupt.arguments, "entering interrupt handler");
         self.interrupted = Some(cpu.clone());
         for (index, argument) in interrupt.arguments.into_iter().enumerate() {
             cpu.set_gpr(REG_A0 + index as u8, argument);

@@ -50,7 +50,7 @@ impl ThreadManager {
             next_thread.context.restore(cpu);
 
             self.current_thread = next_thread.handle;
-            tracing::info!(thread = %next_thread.name, "scheduled next thread");
+            tracing::debug!(thread = %next_thread.name, "scheduled next thread");
         }
     }
 
