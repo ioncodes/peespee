@@ -18,6 +18,7 @@ pub struct WgpuRenderer {
     device: wgpu::Device,
     queue: wgpu::Queue,
     pipeline: wgpu::RenderPipeline,
+    encoder: Option<wgpu::CommandEncoder>,
 
     framebuffers: HashMap<Address, wgpu::TextureView>,
     displayed: Address,
@@ -88,6 +89,7 @@ impl WgpuRenderer {
             device,
             queue,
             pipeline,
+            encoder: None,
             framebuffers: HashMap::new(),
             displayed: Address::NULL,
             texture_cache: FxHashMap::default(),
@@ -148,9 +150,10 @@ impl WgpuRenderer {
 
 impl Renderer for WgpuRenderer {
     fn submit(&mut self, memory: &Mmio, commands: &[RenderCommand]) {
-        let mut encoder = self
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        let mut encoder = self.encoder.take().unwrap_or_else(|| {
+            self.device
+                .create_command_encoder(&wgpu::CommandEncoderDescriptor::default())
+        });
 
         for command in commands {
             let draw = match command {
@@ -246,10 +249,14 @@ impl Renderer for WgpuRenderer {
             pass.draw(0..vertices.len() as u32, 0..1);
         }
 
-        self.queue.submit([encoder.finish()]);
+        self.encoder = Some(encoder);
     }
 
     fn present(&mut self, memory: &Mmio, framebuffer: &DisplayFramebuffer) {
+        if let Some(encoder) = self.encoder.take() {
+            self.queue.submit([encoder.finish()]);
+        }
+
         self.displayed = framebuffer.address;
         if self.framebuffers.contains_key(&framebuffer.address) {
             return;
