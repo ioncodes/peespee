@@ -8,6 +8,7 @@ pub const REG_V0: u8 = 2;
 pub const REG_V1: u8 = 3;
 pub const REG_A0: u8 = 4;
 pub const REG_A1: u8 = 5;
+pub const REG_K0: u8 = 26;
 pub const REG_GP: u8 = 28;
 pub const REG_SP: u8 = 29;
 pub const REG_RA: u8 = 31;

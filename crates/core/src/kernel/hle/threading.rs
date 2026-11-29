@@ -12,7 +12,7 @@ pub fn create_thread(
 ) -> Handle {
     let handle = psp.kernel.allocate_handle();
     let stack = psp.kernel.allocate_handle();
-    let stack_top = psp.kernel.memory.alloc_high(stack, stack_size, &name) + stack_size;
+    let stack_bottom = psp.kernel.memory.alloc_high(stack, stack_size, &name);
 
     let thread = Thread::new(
         handle,
@@ -20,7 +20,8 @@ pub fn create_thread(
         entry.into(),
         priority as u8,
         stack,
-        stack_top.into(),
+        stack_bottom.into(),
+        stack_size,
     );
     psp.kernel
         .threads
@@ -33,6 +34,7 @@ pub fn start_thread(psp: &mut Psp, handle: Handle, arg_size: u32, arg_addr: Addr
     psp.mmio.read(arg_addr, &mut arguments);
 
     let thread = &mut psp.kernel.threads[handle];
+    thread.init_thread_local_area(&mut psp.mmio);
     thread.push_arguments(&arguments, &mut psp.mmio);
     thread.state = ThreadState::Ready;
     tracing::info!(thread = %thread.name, "thread started");

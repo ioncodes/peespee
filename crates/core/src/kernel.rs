@@ -48,11 +48,10 @@ pub(crate) struct Kernel {
 impl Kernel {
     pub(crate) fn new() -> Self {
         let mut memory = MemoryManager::new();
-        let root_stack_top =
-            memory.alloc_high(ROOT_STACK, ROOT_STACK_SIZE, "kernel") + ROOT_STACK_SIZE;
+        let root_stack_bottom = memory.alloc_high(ROOT_STACK, ROOT_STACK_SIZE, "kernel");
 
         Self {
-            threads: ThreadManager::new(ROOT_STACK, root_stack_top.into()),
+            threads: ThreadManager::new(ROOT_STACK, root_stack_bottom.into()),
             memory,
             vfs: Vfs::new(),
             callbacks: BTreeMap::new(),
@@ -85,6 +84,7 @@ impl Kernel {
         root_thread.context.set_pc(pc.into());
         root_thread.context.set_gpr(REG_GP, gp.into());
 
+        root_thread.init_thread_local_area(memory);
         let argument = format!("{path}\0");
         root_thread.push_arguments(argument.as_bytes(), memory);
     }
