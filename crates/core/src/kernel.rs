@@ -89,11 +89,9 @@ impl Kernel {
         root_thread.push_arguments(argument.as_bytes(), memory);
     }
 
-    pub(crate) fn insert_game(&mut self, path: &Path) -> String {
+    pub(crate) fn insert_game(&mut self, path: &Path, buffer: &[u8]) -> String {
         let path = std::path::absolute(path).unwrap();
-        let game_folder = self
-            .vfs
-            .mount_game_folder(path.parent().unwrap().to_path_buf());
+        let game_folder = self.vfs.mount_game_folder(&path, buffer);
         format!(
             "{game_folder}/{}",
             path.file_name().unwrap().to_str().unwrap()

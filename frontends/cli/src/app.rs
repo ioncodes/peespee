@@ -28,15 +28,16 @@ pub struct Emulator<R: Present> {
 
 impl<R: Present> Emulator<R> {
     pub fn new(executable: &[u8], path: &Path) -> Self {
+        let psp = Psp::new(executable, path);
+        let title = format!("peespee - {}", psp.title().unwrap_or("unknown"));
+
         Self {
-            psp: Psp::new(executable, path),
+            psp,
             audio: CpalAudio::new(),
             frontend: None,
             next_frame: Instant::now(),
 
-            title: core::format::title(executable)
-                .unwrap_or("peespee")
-                .to_owned(),
+            title,
             frames: 0,
             fps_start: Instant::now(),
         }
@@ -91,7 +92,7 @@ impl<R: Present> ApplicationHandler for Emulator<R> {
                     let fps = self.frames as f64 / elapsed.as_secs_f64();
                     frontend
                         .window
-                        .set_title(&format!("{} - {fps:.1} FPS", self.title));
+                        .set_title(&format!("{} @ {fps:.1} FPS", self.title));
                     self.frames = 0;
                     self.fps_start = Instant::now();
                 }

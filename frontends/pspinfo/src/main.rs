@@ -1,7 +1,7 @@
 fn main() {
     let path = std::env::args().nth(1).expect("Please provide a path");
     let buffer = std::fs::read(&path).expect("Failed to read file");
-    let prx = core::format::executable(&buffer);
+    let prx = core::format::Executable::parse(&buffer).executable();
 
     println!("Module: {}", prx.name);
     println!("Imports:");

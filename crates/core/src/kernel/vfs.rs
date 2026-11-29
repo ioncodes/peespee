@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::io::{ErrorKind, Read, Seek, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::kernel::hle::io::{SCE_ERROR_ERRNO_ENOENT, SCE_KERNEL_ERROR_BADF};
 
@@ -27,16 +27,14 @@ impl Vfs {
         }
     }
 
-    pub fn mount_game_folder(&mut self, game_path: PathBuf) -> &str {
-        let name = game_path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .unwrap();
-        let cwd = format!("ms0:/PSP/GAME/{name}");
+    pub fn mount_game_folder(&mut self, game_path: &Path, buffer: &[u8]) -> &str {
+        let crc = crc32fast::hash(buffer);
+        let cwd = format!("ms0:/PSP/GAME/{crc:08X}");
         tracing::info!(%cwd, "setting cwd");
 
+        let folder = game_path.parent().unwrap().to_path_buf();
         self.handlers
-            .insert(cwd.clone(), Box::new(HostFileSystem::new(game_path)));
+            .insert(cwd.clone(), Box::new(HostFileSystem::new(folder)));
 
         self.cwd = cwd;
         &self.cwd

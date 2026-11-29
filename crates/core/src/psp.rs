@@ -22,16 +22,18 @@ pub struct Psp {
     pub(crate) ge: GraphicsEngine,
     pub(crate) input: Controller,
     pub(crate) audio: Audio,
+    pub(crate) title: Option<String>,
 }
 
 impl Psp {
     pub fn new(buffer: &[u8], path: &Path) -> Self {
         let mut mmio = Mmio::new();
         let mut kernel = Kernel::new();
-        let module_path = kernel.insert_game(path);
+        let module_path = kernel.insert_game(path, buffer);
 
-        let prx = format::executable(buffer);
-        kernel.load_module(&prx, &module_path, &mut mmio);
+        let executable = format::Executable::parse(buffer);
+        let title = executable.title().map(str::to_owned);
+        kernel.load_module(&executable.executable(), &module_path, &mut mmio);
 
         // Return from the module entry point through an internal kernel syscall.
         mmio.write32(MODULE_RETURN_STUB, (MODULE_RETURN_SYSCALL << 6) | SYSCALL);
@@ -52,6 +54,7 @@ impl Psp {
             ge: GraphicsEngine::new(),
             input: Controller::new(),
             audio: Audio::new(),
+            title,
         }
     }
 
@@ -86,5 +89,9 @@ impl Psp {
 
     pub fn set_button(&mut self, button: Button, pressed: bool) {
         self.input.set_button(button, pressed);
+    }
+
+    pub fn title(&self) -> Option<&str> {
+        self.title.as_deref()
     }
 }
