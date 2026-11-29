@@ -15,7 +15,7 @@ impl Display {
     pub fn new() -> Self {
         Self {
             framebuffer: DisplayFramebuffer {
-                address: Address::NULL,
+                address: Address(0x0400_0000),
                 stride: 512,
             },
         }

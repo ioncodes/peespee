@@ -432,10 +432,38 @@ impl<M: crate::Memory> Ops for Interpreter<'_, M> {
                 let value = f32::from_bits(self.cpu.fpr(instr.fs())).round_ties_even();
                 self.cpu.set_fpr(instr.fd(), value as i32 as u32);
             }
-            FpuKind::CLtS => {
+            FpuKind::CFS
+            | FpuKind::CUnS
+            | FpuKind::CEqS
+            | FpuKind::CUeqS
+            | FpuKind::COltS
+            | FpuKind::CUltS
+            | FpuKind::COleS
+            | FpuKind::CUleS
+            | FpuKind::CSfS
+            | FpuKind::CNgleS
+            | FpuKind::CSeqS
+            | FpuKind::CNglS
+            | FpuKind::CLtS
+            | FpuKind::CNgeS
+            | FpuKind::CLeS
+            | FpuKind::CNgtS => {
                 let fs = f32::from_bits(self.cpu.fpr(instr.fs()));
                 let ft = f32::from_bits(self.cpu.fpr(instr.ft()));
-                self.cpu.fpu.set_condition(fs < ft);
+                let unordered = fs.is_nan() || ft.is_nan();
+
+                let condition = match op {
+                    FpuKind::CFS | FpuKind::CSfS => false,
+                    FpuKind::CUnS | FpuKind::CNgleS => unordered,
+                    FpuKind::CEqS | FpuKind::CSeqS => fs == ft,
+                    FpuKind::CUeqS | FpuKind::CNglS => unordered || fs == ft,
+                    FpuKind::COltS | FpuKind::CLtS => fs < ft,
+                    FpuKind::CUltS | FpuKind::CNgeS => unordered || fs < ft,
+                    FpuKind::COleS | FpuKind::CLeS => fs <= ft,
+                    FpuKind::CUleS | FpuKind::CNgtS => unordered || fs <= ft,
+                    _ => unreachable!(),
+                };
+                self.cpu.fpu.set_condition(condition);
             }
             FpuKind::Bc1t | FpuKind::Bc1tl if self.cpu.fpu.condition() => {
                 self.jump(self.cpu.pc.wrapping_add_signed(instr.offset()));
@@ -445,6 +473,8 @@ impl<M: crate::Memory> Ops for Interpreter<'_, M> {
             }
             FpuKind::Bc1fl | FpuKind::Bc1tl => self.skip_delay_slot(),
             FpuKind::Bc1f | FpuKind::Bc1t => {}
+            FpuKind::Cfc1 => todo!(),
+            FpuKind::Ctc1 => todo!(),
             _ => todo!("{op:?} ({:08x})", instr.0),
         }
     }

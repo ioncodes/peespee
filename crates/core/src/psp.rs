@@ -29,9 +29,13 @@ impl Psp {
     pub fn new(buffer: &[u8], path: &Path) -> Self {
         let mut mmio = Mmio::new();
         let mut kernel = Kernel::new();
-        let module_path = kernel.insert_game(path, buffer);
+        let mut module_path = kernel.insert_game(path, buffer);
 
         let executable = format::Executable::parse(buffer);
+        if matches!(executable, format::Executable::Iso(_)) {
+            module_path = String::from("disc0:/PSP_GAME/SYSDIR/EBOOT.BIN");
+        }
+
         let title = executable.title().map(str::to_owned);
         kernel.load_module(&executable.executable(), &module_path, &mut mmio);
 

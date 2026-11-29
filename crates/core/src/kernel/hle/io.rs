@@ -17,7 +17,7 @@ pub fn write(psp: &mut Psp, fd: u32, data: Address, size: u32) -> u32 {
     psp.mmio.read(data, &mut buffer);
 
     if fd == 1 || fd == 2 {
-        tracing::info!("{}", String::from_utf8_lossy(&buffer));
+        tracing::info!("{}", String::from_utf8_lossy(&buffer).trim());
         return size;
     }
 

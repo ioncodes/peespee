@@ -9,6 +9,7 @@ use super::{
 use crate::audio::AudioFormat;
 use crate::cpu::{REG_A0, REG_V0, REG_V1};
 use crate::format::Prx;
+use crate::kernel::hle::umd;
 use crate::{Address, Cpu, Memory, Psp};
 
 const JR_RA: u32 = 0x03E0_0008;
@@ -95,6 +96,10 @@ pub(crate) fn dispatch(psp: &mut Psp, code: u32) {
         // audio
         SCE_AUDIO_CH_RESERVE => audio::reserve_channel.invoke(psp),
         SCE_AUDIO_OUTPUT_PANNED_BLOCKING => audio::output_panned_blocking.invoke(psp),
+
+        // umd
+        SCE_UMD_ACTIVATE => umd::activate.invoke(psp),
+        SCE_UMD_GET_DRIVE_STAT => umd::drive_status.invoke(psp),
 
         nid => {
             let name = nids::name(nid).unwrap_or("???");
