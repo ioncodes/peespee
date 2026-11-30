@@ -20,6 +20,6 @@ fn main() {
     let event_loop = winit::event_loop::EventLoop::new().expect("Failed to create event loop");
     event_loop.set_control_flow(winit::event_loop::ControlFlow::Poll);
     event_loop
-        .run_app(&mut app::Emulator::<WgpuRenderer>::new(&buffer, &path))
+        .run_app(&mut app::Emulator::<WgpuRenderer>::new(buffer, &path))
         .expect("Event loop failed");
 }

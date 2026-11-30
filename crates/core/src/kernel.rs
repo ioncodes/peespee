@@ -16,7 +16,7 @@ use threads::{Callback, ROOT_STACK, ROOT_THREAD, ThreadManager, WaitType};
 use vfs::Vfs;
 
 use crate::cpu::{REG_A0, REG_GP, REG_RA};
-use crate::format::Prx;
+use crate::format::{Iso, Prx};
 use crate::{Address, Cpu, Memory};
 
 const ROOT_STACK_SIZE: u32 = 0x4_0000;
@@ -96,6 +96,11 @@ impl Kernel {
             "{game_folder}/{}",
             path.file_name().unwrap().to_str().unwrap()
         )
+    }
+
+    pub(crate) fn insert_disc(&mut self, iso: Iso) -> String {
+        self.vfs.mount_disc(iso);
+        String::from("disc0:/PSP_GAME/SYSDIR/EBOOT.BIN")
     }
 
     pub(crate) fn wake_audio(&mut self, channel: usize) {

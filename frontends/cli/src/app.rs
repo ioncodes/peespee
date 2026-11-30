@@ -27,7 +27,7 @@ pub struct Emulator<R: Present> {
 }
 
 impl<R: Present> Emulator<R> {
-    pub fn new(executable: &[u8], path: &Path) -> Self {
+    pub fn new(executable: Vec<u8>, path: &Path) -> Self {
         let psp = Psp::new(executable, path);
         let title = format!("peespee - {}", psp.title().unwrap_or("unknown"));
 

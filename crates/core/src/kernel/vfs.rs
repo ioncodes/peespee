@@ -1,7 +1,9 @@
 use std::collections::HashMap;
-use std::io::{ErrorKind, Read, Seek, Write};
+use std::io::{Cursor, ErrorKind, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
+use crate::format::Iso;
+use crate::format::iso::IsoSlice;
 use crate::kernel::hle::io::{SCE_ERROR_ERRNO_ENOENT, SCE_KERNEL_ERROR_BADF};
 
 const SCE_O_RDONLY: u32 = 0x0001;
@@ -38,6 +40,10 @@ impl Vfs {
 
         self.cwd = cwd;
         &self.cwd
+    }
+
+    pub fn mount_disc(&mut self, iso: Iso) {
+        self.handlers.insert(String::from("disc0:"), Box::new(iso));
     }
 
     pub fn open(&mut self, path: &str, flags: u32) -> u32 {
@@ -204,6 +210,24 @@ impl VfsHandler for HostFileSystem {
     }
 }
 
+impl VfsHandler for Iso {
+    fn open(&self, path: &str, flags: u32) -> Option<OpenFile> {
+        if flags != SCE_O_RDONLY {
+            tracing::error!(
+                path,
+                flags = format_args!("{flags:#010X}"),
+                "unsupported sceIoOpen flags on a disc, opening read-only"
+            );
+        }
+
+        Iso::open(self, path).map(|file| OpenFile::Disc(Cursor::new(file)))
+    }
+
+    fn is_directory(&self, path: &str) -> bool {
+        Iso::is_directory(self, path)
+    }
+}
+
 trait VfsHandler {
     fn open(&self, path: &str, flags: u32) -> Option<OpenFile>;
     fn is_directory(&self, path: &str) -> bool;
@@ -211,7 +235,7 @@ trait VfsHandler {
 
 enum OpenFile {
     Host(std::fs::File),
-    Virt(std::io::Cursor<Vec<u8>>),
+    Disc(Cursor<IsoSlice>),
     Directory,
 }
 
@@ -219,7 +243,7 @@ impl OpenFile {
     fn read(&mut self, buffer: &mut [u8]) -> usize {
         match self {
             Self::Host(file) => file.read(buffer).unwrap(),
-            Self::Virt(cursor) => unimplemented!(),
+            Self::Disc(cursor) => cursor.read(buffer).unwrap(),
             Self::Directory => unimplemented!("sceIoRead on a directory descriptor"),
         }
     }
@@ -230,23 +254,25 @@ impl OpenFile {
                 file.write_all(data).unwrap();
                 data.len()
             }
-            Self::Virt(cursor) => unimplemented!(),
+            Self::Disc(_) => {
+                tracing::error!("unsupported sceIoWrite to a disc file");
+                0
+            }
             Self::Directory => unimplemented!("sceIoWrite on a directory descriptor"),
         }
     }
 
     fn seek(&mut self, offset: i64, whence: u32) -> u64 {
+        let position = match whence {
+            0 => SeekFrom::Start(offset as u64),
+            1 => SeekFrom::Current(offset),
+            2 => SeekFrom::End(offset),
+            _ => unimplemented!("sceIoLseek with whence {whence}"),
+        };
+
         match self {
-            Self::Host(file) => {
-                let position = match whence {
-                    0 => std::io::SeekFrom::Start(offset as u64),
-                    1 => std::io::SeekFrom::Current(offset),
-                    2 => std::io::SeekFrom::End(offset),
-                    _ => unimplemented!("sceIoLseek with whence {whence}"),
-                };
-                file.seek(position).unwrap()
-            }
-            Self::Virt(cursor) => unimplemented!(),
+            Self::Host(file) => file.seek(position).unwrap(),
+            Self::Disc(cursor) => cursor.seek(position).unwrap(),
             Self::Directory => unimplemented!("sceIoLseek on a directory descriptor"),
         }
     }

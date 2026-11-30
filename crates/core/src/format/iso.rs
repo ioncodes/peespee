@@ -1,46 +1,78 @@
 use std::io::Cursor;
+use std::ops::Range;
+use std::sync::Arc;
 
 use hadris_iso::IsoImage;
+use hadris_iso::read::DirEntry;
 
 use crate::format::{Prx, Sfo};
 
 const SECTOR_SIZE: usize = 2048;
 
-pub struct Iso<'a> {
-    buffer: &'a [u8],
-    image: IsoImage<Cursor<&'a [u8]>>,
+pub struct Iso {
+    buffer: Arc<Vec<u8>>,
+    image: IsoImage<Cursor<IsoSlice>>,
 }
 
-impl<'a> Iso<'a> {
-    pub fn new(buffer: &'a [u8]) -> Self {
+impl Iso {
+    pub fn new(buffer: Arc<Vec<u8>>) -> Self {
+        let whole = IsoSlice {
+            range: 0..buffer.len(),
+            buffer: buffer.clone(),
+        };
+
         Self {
             buffer,
-            image: IsoImage::open(Cursor::new(buffer)).expect("failed to open ISO image"),
+            image: IsoImage::open(Cursor::new(whole)).expect("failed to open ISO image"),
         }
     }
 
-    pub fn param(&self) -> Sfo<'a> {
-        Sfo::new(
-            self.file("PSP_GAME/PARAM.SFO")
-                .expect("PARAM.SFO doesn't exist"),
-        )
+    pub fn param(&self) -> Sfo<'_> {
+        let range = self
+            .file_range("PSP_GAME/PARAM.SFO")
+            .expect("PARAM.SFO doesn't exist");
+        Sfo::new(&self.buffer[range])
     }
 
     pub fn prx(&self) -> Prx {
-        let boot = self
-            .file("PSP_GAME/SYSDIR/BOOT.BIN")
+        let range = self
+            .file_range("PSP_GAME/SYSDIR/BOOT.BIN")
             .expect("decrypted BOOT.BIN doesnt exist and we dont have kirk shit yet!!");
-        Prx::parse(boot).expect("hello prx???")
+        Prx::parse(&self.buffer[range]).expect("hello prx???")
     }
 
-    fn file(&self, path: &str) -> Option<&'a [u8]> {
-        let entry = self
-            .image
-            .find_path(path)
-            .unwrap_or_else(|error| panic!("failed to look up {path}: {error}"))?;
+    pub fn open(&self, path: &str) -> Option<IsoSlice> {
+        Some(IsoSlice {
+            buffer: self.buffer.clone(),
+            range: self.file_range(path)?,
+        })
+    }
 
+    pub fn is_directory(&self, path: &str) -> bool {
+        path.is_empty() || self.entry(path).is_some_and(|entry| entry.is_directory())
+    }
+
+    fn file_range(&self, path: &str) -> Option<Range<usize>> {
+        let entry = self.entry(path)?;
         let extent = entry.extents().next().expect("file has no extent");
         let start = extent.sector.0 * SECTOR_SIZE;
-        Some(&self.buffer[start..start + extent.length as usize])
+        Some(start..start + extent.length as usize)
+    }
+
+    fn entry(&self, path: &str) -> Option<DirEntry> {
+        self.image
+            .find_path(path)
+            .unwrap_or_else(|error| panic!("failed to look up {path}: {error}"))
+    }
+}
+
+pub struct IsoSlice {
+    buffer: Arc<Vec<u8>>,
+    range: Range<usize>,
+}
+
+impl AsRef<[u8]> for IsoSlice {
+    fn as_ref(&self) -> &[u8] {
+        &self.buffer[self.range.clone()]
     }
 }

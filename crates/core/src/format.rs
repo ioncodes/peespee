@@ -3,6 +3,8 @@ pub mod pbp;
 pub mod prx;
 pub mod sfo;
 
+use std::sync::Arc;
+
 pub use iso::Iso;
 pub use pbp::Pbp;
 pub use prx::Prx;
@@ -11,18 +13,18 @@ pub use sfo::Sfo;
 pub enum Executable<'a> {
     Pbp(Pbp<'a>),
     Prx(Prx),
-    Iso(Iso<'a>),
+    Iso(Iso),
 }
 
 impl<'a> Executable<'a> {
-    pub fn parse(buffer: &'a [u8]) -> Executable<'a> {
+    pub fn parse(buffer: &'a Arc<Vec<u8>>) -> Executable<'a> {
         if &buffer[0..4] == b"\0PBP" {
             Executable::Pbp(Pbp::new(buffer))
         } else if buffer
             .get(0x8001..0x8006)
             .is_some_and(|identifier| identifier == b"CD001")
         {
-            Executable::Iso(Iso::new(buffer))
+            Executable::Iso(Iso::new(buffer.clone()))
         } else {
             Executable::Prx(Prx::parse(buffer).expect("failed to parse executable"))
         }

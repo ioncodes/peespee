@@ -1,15 +1,17 @@
 use std::path::Path;
+use std::sync::Arc;
 
 use crate::audio::AudioOutput;
 use crate::cpu::Outcome;
 use crate::display::FRAME_DURATION;
+use crate::format::Executable;
 use crate::ge::render::Renderer;
 use crate::input::{Button, Controller};
 use crate::kernel::{
     self, INTERRUPT_RETURN_STUB, INTERRUPT_RETURN_SYSCALL, Kernel, MODULE_RETURN_STUB,
     MODULE_RETURN_SYSCALL, SYSCALL,
 };
-use crate::{Audio, Cpu, Display, GraphicsEngine, Memory, Mmio, format};
+use crate::{Audio, Cpu, Display, GraphicsEngine, Memory, Mmio};
 
 const INSTRUCTIONS_PER_FRAME: u32 =
     (333_000_000 * FRAME_DURATION.as_nanos() / 1_000_000_000) as u32;
@@ -26,18 +28,20 @@ pub struct Psp {
 }
 
 impl Psp {
-    pub fn new(buffer: &[u8], path: &Path) -> Self {
+    pub fn new(buffer: Vec<u8>, path: &Path) -> Self {
         let mut mmio = Mmio::new();
         let mut kernel = Kernel::new();
-        let mut module_path = kernel.insert_game(path, buffer);
 
-        let executable = format::Executable::parse(buffer);
-        if matches!(executable, format::Executable::Iso(_)) {
-            module_path = String::from("disc0:/PSP_GAME/SYSDIR/EBOOT.BIN");
-        }
+        let buffer = Arc::new(buffer);
+        let game_path = kernel.insert_game(path, &buffer);
 
+        let executable = Executable::parse(&buffer);
         let title = executable.title().map(str::to_owned);
-        kernel.load_module(&executable.executable(), &module_path, &mut mmio);
+        let (prx, module_path) = match executable {
+            Executable::Iso(iso) => (iso.prx(), kernel.insert_disc(iso)),
+            executable => (executable.executable(), game_path),
+        };
+        kernel.load_module(&prx, &module_path, &mut mmio);
 
         // Return from the module entry point through an internal kernel syscall.
         mmio.write32(MODULE_RETURN_STUB, (MODULE_RETURN_SYSCALL << 6) | SYSCALL);
