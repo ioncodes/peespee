@@ -3,7 +3,6 @@ use super::decoder::{
     MuldivKind, Ops, ShiftKind, SystemKind, VfpuAluKind, VfpuMiscKind,
 };
 use crate::cpu::REG_RA;
-use crate::cpu::fpu::Fpu;
 
 pub(super) struct Interpreter<'a, M: crate::Memory> {
     pub(super) cpu: &'a mut super::Cpu,
@@ -255,6 +254,7 @@ impl<M: crate::Memory> Ops for Interpreter<'_, M> {
             SystemKind::Mfic => self
                 .cpu
                 .set_gpr(instr.rt(), self.cpu.interrupt_enable as u32),
+            SystemKind::Cache | SystemKind::Sync => {}
             _ => todo!("{op:?} ({:08x})", instr.0),
         }
     }
@@ -473,9 +473,7 @@ impl<M: crate::Memory> Ops for Interpreter<'_, M> {
             }
             FpuKind::Bc1fl | FpuKind::Bc1tl => self.skip_delay_slot(),
             FpuKind::Bc1f | FpuKind::Bc1t => {}
-            FpuKind::Cfc1 => todo!(),
-            FpuKind::Ctc1 => todo!(),
-            _ => todo!("{op:?} ({:08x})", instr.0),
+            FpuKind::Cfc1 | FpuKind::Ctc1 => todo!("{op:?} ({:08x})", instr.0),
         }
     }
 

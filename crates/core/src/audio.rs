@@ -1,25 +1,19 @@
 use std::collections::VecDeque;
 
-use crate::display::FRAME_DURATION;
-
 pub const SAMPLE_RATE: u32 = 44_100;
 pub const BLOCK_SAMPLES: u32 = 64;
 
 const CHANNEL_COUNT: usize = 8;
-const NANOS_PER_SECOND: u64 = 1_000_000_000;
 const SCE_WAVE_AUDIO_VOL_MAX: u32 = 0x8000;
 
 pub struct Audio {
     channels: [Channel; CHANNEL_COUNT],
-    // emulated samples owed to the output, scaled by NANOS_PER_SECOND to keep the fraction per frame
-    sample_clock: u64,
 }
 
 impl Audio {
     pub fn new() -> Self {
         Self {
             channels: std::array::from_fn(|_| Channel::default()),
-            sample_clock: 0,
         }
     }
 
@@ -67,17 +61,7 @@ impl Audio {
         (0..CHANNEL_COUNT).filter(|&index| !self.channels[index].is_busy())
     }
 
-    pub(crate) fn mix_frame(&mut self, output: &mut impl AudioOutput) {
-        self.sample_clock += SAMPLE_RATE as u64 * FRAME_DURATION.as_nanos() as u64;
-
-        let block = BLOCK_SAMPLES as u64 * NANOS_PER_SECOND;
-        while self.sample_clock >= block {
-            self.mix_block(output);
-            self.sample_clock -= block;
-        }
-    }
-
-    fn mix_block(&mut self, output: &mut impl AudioOutput) {
+    pub(crate) fn mix_block(&mut self, output: &mut impl AudioOutput) {
         let mut mix = [[0i32; 2]; BLOCK_SAMPLES as usize];
 
         for channel in &mut self.channels {
@@ -119,7 +103,6 @@ impl Channel {
         self.volume = (left_volume, right_volume);
     }
 
-    // a channel holds the playing buffer plus 1 registered behind it, further output has to wait
     pub(crate) fn is_busy(&self) -> bool {
         self.samples.len() > self.sample_count as usize
     }

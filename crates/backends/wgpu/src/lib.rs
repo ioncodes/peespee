@@ -1,10 +1,11 @@
+mod primitive;
 mod texture;
 
 use std::collections::HashMap;
 
 use psp_core::display::{DISPLAY_HEIGHT, DISPLAY_WIDTH};
 use psp_core::ge::render::{
-    DisplayFramebuffer, Primitive, RenderCommand, Renderer, TestFunction, TextureState, Vertex,
+    DisplayFramebuffer, RenderCommand, Renderer, TestFunction, TextureState, Vertex,
 };
 use psp_core::{Address, Memory, Mmio};
 use rustc_hash::FxHashMap;
@@ -164,13 +165,7 @@ impl Renderer for WgpuRenderer {
                 }
             };
 
-            let vertices = match draw.primitive {
-                Primitive::Rectangles => rectangles_to_triangles(&draw.vertices),
-                primitive => {
-                    tracing::error!("unsupported primitive {primitive:?}");
-                    continue;
-                }
-            };
+            let vertices = primitive::normalize(draw.primitive, &draw.vertices);
             if vertices.is_empty() {
                 continue;
             }
@@ -325,29 +320,6 @@ impl Uniforms {
             self.alpha_test_mask as u32,
         ])
     }
-}
-
-fn rectangles_to_triangles(vertices: &[Vertex]) -> Vec<Vertex> {
-    let (rectangles, _) = vertices.as_chunks::<2>();
-    rectangles
-        .iter()
-        .flat_map(|[start, end]| {
-            let corner = |horizontal: &Vertex, vertical: &Vertex| Vertex {
-                position: [horizontal.position[0], vertical.position[1], 0.0],
-                color: end.color,
-                uv: [horizontal.uv[0], vertical.uv[1]],
-            };
-
-            [
-                corner(start, start),
-                corner(end, start),
-                corner(start, end),
-                corner(end, start),
-                corner(end, end),
-                corner(start, end),
-            ]
-        })
-        .collect()
 }
 
 fn texture_descriptor(

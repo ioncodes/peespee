@@ -3,8 +3,11 @@ mod fpu;
 mod interpreter;
 
 use std::fmt;
+use std::time::Duration;
 
 use crate::cpu::interpreter::Interpreter;
+
+pub const CLOCK_FREQUENCY: u64 = 333_000_000;
 
 pub const REG_V0: u8 = 2;
 pub const REG_V1: u8 = 3;
@@ -119,4 +122,8 @@ impl fmt::Display for Cpu {
         }
         Ok(())
     }
+}
+
+pub const fn cycles(duration: Duration) -> u64 {
+    (CLOCK_FREQUENCY as u128 * duration.as_nanos() / 1_000_000_000) as u64
 }

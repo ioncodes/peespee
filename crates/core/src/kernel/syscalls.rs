@@ -33,6 +33,7 @@ pub(crate) fn dispatch(psp: &mut Psp, code: u32) {
         SCE_KERNEL_START_THREAD => threading::start_thread.invoke(psp),
         SCE_KERNEL_EXIT_DELETE_THREAD => threading::exit_delete_thread.invoke(psp),
         SCE_KERNEL_SLEEP_THREAD_CB => threading::kernel_sleep_thread_callback.invoke(psp),
+        SCE_KERNEL_DELAY_THREAD => threading::delay_thread.invoke(psp),
         SCE_KERNEL_GET_THREAD_ID => threading::get_thread_id.invoke(psp),
         SCE_KERNEL_REFER_THREAD_STATUS => threading::refer_thread_status.invoke(psp),
 

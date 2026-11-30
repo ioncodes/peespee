@@ -1,25 +1,27 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use crate::audio::AudioOutput;
-use crate::cpu::Outcome;
+use crate::audio::{AudioOutput, BLOCK_SAMPLES, SAMPLE_RATE};
+use crate::cpu::{self, CLOCK_FREQUENCY, Outcome};
 use crate::display::FRAME_DURATION;
 use crate::format::Executable;
 use crate::ge::render::Renderer;
 use crate::input::{Button, Controller};
 use crate::kernel::{
     self, INTERRUPT_RETURN_STUB, INTERRUPT_RETURN_SYSCALL, Kernel, MODULE_RETURN_STUB,
-    MODULE_RETURN_SYSCALL, SYSCALL,
+    MODULE_RETURN_SYSCALL, SYSCALL, WaitType,
 };
+use crate::scheduler::{Event, Scheduler};
 use crate::{Audio, Cpu, Display, GraphicsEngine, Memory, Mmio};
 
-const INSTRUCTIONS_PER_FRAME: u32 =
-    (333_000_000 * FRAME_DURATION.as_nanos() / 1_000_000_000) as u32;
+const CYCLES_PER_FRAME: u64 = cpu::cycles(FRAME_DURATION);
+const CYCLES_PER_AUDIO_BLOCK: u64 = CLOCK_FREQUENCY * BLOCK_SAMPLES as u64 / SAMPLE_RATE as u64;
 
 pub struct Psp {
     pub(crate) mmio: Mmio,
     pub(crate) cpu: Cpu,
     pub(crate) kernel: Kernel,
+    pub(crate) scheduler: Scheduler,
     pub(crate) display: Display,
     pub(crate) ge: GraphicsEngine,
     pub(crate) input: Controller,
@@ -54,10 +56,15 @@ impl Psp {
         let mut cpu = Cpu::new(0);
         kernel.reschedule(&mut cpu);
 
+        let mut scheduler = Scheduler::new();
+        scheduler.schedule(CYCLES_PER_FRAME, Event::Vblank);
+        scheduler.schedule(CYCLES_PER_AUDIO_BLOCK, Event::AudioBlock);
+
         Self {
             mmio,
             cpu,
             kernel,
+            scheduler,
             display: Display::new(),
             ge: GraphicsEngine::new(),
             input: Controller::new(),
@@ -67,32 +74,63 @@ impl Psp {
     }
 
     pub fn run_frame(&mut self, renderer: &mut impl Renderer, audio: &mut impl AudioOutput) {
-        self.kernel.start_vblank(&mut self.cpu);
-
-        if self.kernel.threads.has_active_threads() {
-            for _ in 0..INSTRUCTIONS_PER_FRAME {
-                self.kernel.check_interrupt(&mut self.cpu);
-
-                match self.cpu.step(&mut self.mmio) {
-                    Outcome::Continue => {}
-                    Outcome::Syscall(code) => {
-                        kernel::dispatch(self, code);
-                        self.ge.flush(&self.mmio, renderer);
-                        if !self.kernel.threads.has_active_threads() {
-                            break;
+        loop {
+            let mut vblank = false;
+            while let Some((cycle, event)) = self.scheduler.pop_due() {
+                match event {
+                    Event::Vblank => {
+                        self.kernel.start_vblank();
+                        self.scheduler
+                            .schedule(cycle + CYCLES_PER_FRAME, Event::Vblank);
+                        vblank = true;
+                    }
+                    Event::AudioBlock => {
+                        self.audio.mix_block(audio);
+                        for channel in self.audio.idle_channels() {
+                            self.kernel.wake_audio(channel);
                         }
+                        self.scheduler
+                            .schedule(cycle + CYCLES_PER_AUDIO_BLOCK, Event::AudioBlock);
+                    }
+                    Event::WakeThread(thread) => {
+                        self.kernel.threads.wake_thread(thread, WaitType::Delay)
                     }
                 }
             }
-        }
+            self.kernel.reschedule(&mut self.cpu);
 
-        // woken threads are scheduled by start_vblank at the beginning of the next frame
-        self.audio.mix_frame(audio);
-        for channel in self.audio.idle_channels() {
-            self.kernel.wake_audio(channel);
+            if vblank {
+                break;
+            }
+
+            self.run_until_next_event(renderer);
         }
 
         renderer.present(&self.mmio, &self.display.framebuffer);
+    }
+
+    fn run_until_next_event(&mut self, renderer: &mut impl Renderer) {
+        let mut next_cycle = self.scheduler.next_cycle();
+        if !self.kernel.threads.has_active_threads() {
+            self.scheduler.cycles = next_cycle;
+            return;
+        }
+
+        while self.scheduler.cycles < next_cycle {
+            self.kernel.check_interrupt(&mut self.cpu);
+            let outcome = self.cpu.step(&mut self.mmio);
+            self.scheduler.cycles += 1;
+
+            if let Outcome::Syscall(code) = outcome {
+                kernel::dispatch(self, code);
+                self.ge.flush(&self.mmio, renderer);
+                if !self.kernel.threads.has_active_threads() {
+                    return;
+                }
+                // the syscall may have scheduled an earlier event
+                next_cycle = self.scheduler.next_cycle();
+            }
+        }
     }
 
     pub fn set_button(&mut self, button: Button, pressed: bool) {

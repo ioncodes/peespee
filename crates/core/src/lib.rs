@@ -7,6 +7,7 @@ pub mod input;
 mod kernel;
 pub mod mmio;
 pub mod psp;
+mod scheduler;
 
 pub use audio::Audio;
 pub use cpu::Cpu;

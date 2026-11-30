@@ -22,6 +22,10 @@ pub fn output_panned_blocking(
         return u32::MAX;
     };
 
+    if buffer == Address::NULL {
+        return 0;
+    }
+
     let mut samples = vec![0i16; channel.buffer_len()];
     psp.mmio
         .read(buffer, bytemuck::cast_slice_mut(&mut samples));

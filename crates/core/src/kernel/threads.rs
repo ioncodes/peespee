@@ -64,6 +64,12 @@ impl ThreadManager {
         woken
     }
 
+    pub(crate) fn wake_thread(&mut self, handle: Handle, wait_type: WaitType) {
+        let thread = &mut self[handle];
+        assert!(thread.state == ThreadState::Waiting(wait_type));
+        thread.state = ThreadState::Ready;
+    }
+
     pub(crate) fn reschedule(&mut self, cpu: &mut Cpu) {
         let best = self
             .threads
@@ -208,4 +214,5 @@ pub enum WaitType {
     Vblank,
     ControllerSample,
     Audio(usize),
+    Delay,
 }

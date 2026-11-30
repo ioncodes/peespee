@@ -1,6 +1,9 @@
-use crate::cpu::REG_GP;
+use std::time::Duration;
+
+use crate::cpu::{self, REG_GP};
 use crate::kernel::Handle;
 use crate::kernel::threads::{Thread, ThreadState, WaitType};
+use crate::scheduler::Event;
 use crate::{Address, Memory, Psp};
 
 pub fn create_thread(
@@ -49,6 +52,16 @@ pub fn exit_delete_thread(psp: &mut Psp, status: i32) {
 
 pub fn kernel_sleep_thread_callback(psp: &mut Psp) -> u32 {
     psp.kernel.threads.wait_current(WaitType::SleepCallback);
+    0
+}
+
+pub fn delay_thread(psp: &mut Psp, microseconds: u32) -> u32 {
+    let delay = Duration::from_micros(microseconds.max(100) as u64);
+    let wake_cycle = psp.scheduler.cycles + cpu::cycles(delay);
+    let thread = psp.kernel.threads.current.unwrap();
+    psp.kernel.threads.wait_current(WaitType::Delay);
+    psp.scheduler
+        .schedule(wake_cycle, Event::WakeThread(thread));
     0
 }
 

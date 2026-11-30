@@ -9,10 +9,11 @@ mod vfs;
 use std::collections::{BTreeMap, VecDeque};
 use std::path::Path;
 
-use handle::Handle;
+pub(crate) use handle::Handle;
 use memory::MemoryManager;
 pub(crate) use syscalls::dispatch;
-use threads::{Callback, ROOT_STACK, ROOT_THREAD, ThreadManager, WaitType};
+pub(crate) use threads::WaitType;
+use threads::{Callback, ROOT_STACK, ROOT_THREAD, ThreadManager};
 use vfs::Vfs;
 
 use crate::cpu::{REG_A0, REG_GP, REG_RA};
@@ -107,15 +108,13 @@ impl Kernel {
         self.threads.wake(WaitType::Audio(channel));
     }
 
-    pub(crate) fn start_vblank(&mut self, cpu: &mut Cpu) {
+    pub(crate) fn start_vblank(&mut self) {
         self.threads.wake(WaitType::Vblank);
-        // the controller is sampled at every vblank and a blocked read consumes that sample
         self.controller_sampled = !self.threads.wake(WaitType::ControllerSample);
-        self.reschedule(cpu);
     }
 
     pub(crate) fn reschedule(&mut self, cpu: &mut Cpu) {
-        // do nothing if an interrupt is being handled
+        // keep the interrupted thread's context while an interrupt is being handled
         if self.interrupted.is_none() {
             self.threads.reschedule(cpu);
         }

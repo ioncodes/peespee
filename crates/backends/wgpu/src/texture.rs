@@ -39,10 +39,12 @@ pub(crate) fn decode_texture(memory: &Mmio, texture: &TextureState) -> Vec<[u8; 
         raw
     };
 
+    let width = texture.width as usize;
+    let height = texture.height as usize;
     let stride = texture.stride as usize;
-    let texels = stride * texture.height as usize;
+    let texels = (height - 1) * stride + width;
     let indices: Vec<u8> = match texture.format {
-        TexturePixelFormat::Index4 => read(texels / 2)
+        TexturePixelFormat::Index4 => read(texels.div_ceil(2))
             .into_iter()
             .flat_map(|byte| [byte & 0x0F, byte >> 4])
             .collect(),
@@ -56,9 +58,8 @@ pub(crate) fn decode_texture(memory: &Mmio, texture: &TextureState) -> Vec<[u8; 
         format => unimplemented!("unsupported CLUT format {format:?}"),
     };
 
-    indices
-        .chunks_exact(stride)
-        .flat_map(|row| &row[..texture.width as usize])
+    (0..height)
+        .flat_map(|y| &indices[y * stride..][..width])
         .map(|&index| palette[clut.entry(index)])
         .collect()
 }
