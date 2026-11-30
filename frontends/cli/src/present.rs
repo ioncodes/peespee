@@ -1,5 +1,4 @@
-use core::ge::render::Renderer;
-
+use psp_core::ge::render::Renderer;
 use software_renderer::SoftwareRenderer;
 use wgpu_renderer::WgpuRenderer;
 

@@ -1,5 +1,5 @@
-use core::ge::render::{ColorFormat, TexturePixelFormat, TextureState, TextureStorageMode};
-use core::{Address, Memory, Mmio};
+use psp_core::ge::render::{ColorFormat, TexturePixelFormat, TextureState, TextureStorageMode};
+use psp_core::{Address, Memory, Mmio};
 
 #[derive(PartialEq, Eq, Hash)]
 pub(crate) struct TextureKey {

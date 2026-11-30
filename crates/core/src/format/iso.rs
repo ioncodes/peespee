@@ -3,6 +3,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use hadris_iso::IsoImage;
+use hadris_iso::directory::DirectoryRef;
 use hadris_iso::read::DirEntry;
 
 use crate::format::{Prx, Sfo};
@@ -52,11 +53,29 @@ impl Iso {
         path.is_empty() || self.entry(path).is_some_and(|entry| entry.is_directory())
     }
 
+    pub fn files(&self) -> IsoFiles<'_> {
+        IsoFiles {
+            iso: self,
+            directories: vec![(String::new(), self.read_directory(self.image.root_dir().dir_ref()))],
+        }
+    }
+
     fn file_range(&self, path: &str) -> Option<Range<usize>> {
-        let entry = self.entry(path)?;
+        Some(Self::entry_range(&self.entry(path)?))
+    }
+
+    fn entry_range(entry: &DirEntry) -> Range<usize> {
         let extent = entry.extents().next().expect("file has no extent");
         let start = extent.sector.0 * SECTOR_SIZE;
-        Some(start..start + extent.length as usize)
+        start..start + extent.length as usize
+    }
+
+    fn read_directory(&self, directory: DirectoryRef) -> std::vec::IntoIter<DirEntry> {
+        self.image
+            .open_dir(directory)
+            .read_entries()
+            .unwrap_or_else(|error| panic!("failed to read ISO directory: {error}"))
+            .into_iter()
     }
 
     fn entry(&self, path: &str) -> Option<DirEntry> {
@@ -74,5 +93,55 @@ pub struct IsoSlice {
 impl AsRef<[u8]> for IsoSlice {
     fn as_ref(&self) -> &[u8] {
         &self.buffer[self.range.clone()]
+    }
+}
+
+pub struct IsoFile {
+    pub path: String,
+    pub data: IsoSlice,
+}
+
+pub struct IsoFiles<'a> {
+    iso: &'a Iso,
+    directories: Vec<(String, std::vec::IntoIter<DirEntry>)>,
+}
+
+impl Iterator for IsoFiles<'_> {
+    type Item = IsoFile;
+
+    fn next(&mut self) -> Option<IsoFile> {
+        loop {
+            let (directory, entries) = self.directories.last_mut()?;
+            let Some(entry) = entries.next() else {
+                self.directories.pop();
+                continue;
+            };
+
+            if entry.is_special() {
+                continue;
+            }
+
+            let name = entry.display_name();
+            let name = name.split_once(';').map_or(&*name, |(base, _)| base);
+            let path = match directory.is_empty() {
+                true => name.to_owned(),
+                false => format!("{directory}/{name}"),
+            };
+
+            if entry.is_directory() {
+                let directory = entry
+                    .as_dir_ref(&self.iso.image)
+                    .unwrap_or_else(|error| panic!("failed to open {path}: {error}"));
+                self.directories.push((path, self.iso.read_directory(directory)));
+            } else {
+                return Some(IsoFile {
+                    path,
+                    data: IsoSlice {
+                        buffer: self.iso.buffer.clone(),
+                        range: Iso::entry_range(&entry),
+                    },
+                });
+            }
+        }
     }
 }

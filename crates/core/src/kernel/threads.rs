@@ -99,6 +99,10 @@ impl ThreadManager {
         self.current = next;
     }
 
+    pub(crate) fn current(&self) -> Option<&Thread> {
+        self.current.map(|handle| &self[handle])
+    }
+
     pub(crate) fn has_active_threads(&self) -> bool {
         self.threads
             .values()

@@ -1,12 +1,12 @@
 mod texture;
 
-use core::display::{DISPLAY_HEIGHT, DISPLAY_WIDTH};
-use core::ge::render::{
-    DisplayFramebuffer, Primitive, RenderCommand, Renderer, TestFunction, TextureState, Vertex,
-};
-use core::{Address, Memory, Mmio};
 use std::collections::HashMap;
 
+use psp_core::display::{DISPLAY_HEIGHT, DISPLAY_WIDTH};
+use psp_core::ge::render::{
+    DisplayFramebuffer, Primitive, RenderCommand, Renderer, TestFunction, TextureState, Vertex,
+};
+use psp_core::{Address, Memory, Mmio};
 use rustc_hash::FxHashMap;
 use wgpu::util::DeviceExt;
 

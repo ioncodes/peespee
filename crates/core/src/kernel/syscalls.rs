@@ -96,6 +96,7 @@ pub(crate) fn dispatch(psp: &mut Psp, code: u32) {
         // audio
         SCE_AUDIO_CH_RESERVE => audio::reserve_channel.invoke(psp),
         SCE_AUDIO_OUTPUT_PANNED_BLOCKING => audio::output_panned_blocking.invoke(psp),
+        SCE_AUDIO_OUTPUT_BLOCKING => audio::output_blocking.invoke(psp),
 
         // umd
         SCE_UMD_ACTIVATE => umd::activate.invoke(psp),

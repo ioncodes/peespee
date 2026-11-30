@@ -1,11 +1,12 @@
-use core::Psp;
-use core::display::{DISPLAY_HEIGHT, DISPLAY_WIDTH, FRAME_DURATION};
-use core::input::Button;
+use std::panic::{self, AssertUnwindSafe};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use cpal_audio::CpalAudio;
+use psp_core::Psp;
+use psp_core::display::{DISPLAY_HEIGHT, DISPLAY_WIDTH, FRAME_DURATION};
+use psp_core::input::Button;
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
 use winit::event::WindowEvent;
@@ -80,7 +81,13 @@ impl<R: Present> ApplicationHandler for Emulator<R> {
                 }
             }
             WindowEvent::RedrawRequested => {
-                self.psp.run_frame(&mut frontend.renderer, &mut self.audio);
+                let result = panic::catch_unwind(AssertUnwindSafe(|| {
+                    self.psp.run_frame(&mut frontend.renderer, &mut self.audio)
+                }));
+                if let Err(payload) = result {
+                    eprintln!("{}", self.psp.crash_report());
+                    panic::resume_unwind(payload);
+                }
                 frontend.render();
 
                 spin_sleep::sleep_until(self.next_frame);

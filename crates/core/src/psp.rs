@@ -102,4 +102,12 @@ impl Psp {
     pub fn title(&self) -> Option<&str> {
         self.title.as_deref()
     }
+
+    pub fn crash_report(&self) -> String {
+        let thread = match self.kernel.threads.current() {
+            Some(thread) => format!("{} ({})", thread.name, thread.handle),
+            None => "none".to_string(),
+        };
+        format!("thread {thread}\n{}", self.cpu)
+    }
 }

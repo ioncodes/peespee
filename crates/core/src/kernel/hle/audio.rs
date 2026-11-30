@@ -34,3 +34,7 @@ pub fn output_panned_blocking(
 
     0
 }
+
+pub fn output_blocking(psp: &mut Psp, channel_id: u32, volume: u32, buffer: Address) -> u32 {
+    self::output_panned_blocking(psp, channel_id, volume, volume, buffer)
+}

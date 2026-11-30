@@ -1,6 +1,6 @@
-use core::display::{DISPLAY_HEIGHT, DISPLAY_WIDTH};
-use core::ge::render::{DisplayFramebuffer, RenderCommand, Renderer};
-use core::{Memory, Mmio};
+use psp_core::display::{DISPLAY_HEIGHT, DISPLAY_WIDTH};
+use psp_core::ge::render::{DisplayFramebuffer, RenderCommand, Renderer};
+use psp_core::{Memory, Mmio};
 
 pub struct SoftwareRenderer {
     frame: Vec<u8>,

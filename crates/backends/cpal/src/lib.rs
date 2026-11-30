@@ -1,9 +1,9 @@
-use core::audio::{AudioOutput, SAMPLE_RATE};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{BufferSize, OutputCallbackInfo, Sample, Stream, StreamConfig};
+use psp_core::audio::{AudioOutput, SAMPLE_RATE};
 
 pub struct CpalAudio {
     buffer: Arc<Mutex<VecDeque<[i16; 2]>>>,

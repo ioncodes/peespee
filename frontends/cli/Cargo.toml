@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-core = { path = "../../crates/core" }
+psp-core = { path = "../../crates/core" }
 software-renderer = { path = "../../crates/backends/software" }
 wgpu-renderer = { path = "../../crates/backends/wgpu" }
 cpal-audio = { path = "../../crates/backends/cpal" }
