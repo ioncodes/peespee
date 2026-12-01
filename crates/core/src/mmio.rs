@@ -180,4 +180,13 @@ pub trait Memory {
             self.write8(addr.wrapping_add(offset), value);
         }
     }
+
+    fn copy(&mut self, dst: impl Into<Address>, src: impl Into<Address>, size: usize) {
+        let dst = dst.into();
+        let src = src.into();
+        for offset in 0..size {
+            let byte = self.read8(src.wrapping_add(offset));
+            self.write8(dst.wrapping_add(offset), byte);
+        }
+    }
 }

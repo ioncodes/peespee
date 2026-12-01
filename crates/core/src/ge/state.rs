@@ -151,13 +151,18 @@ impl State {
             || vertex_type.mc() != 0
             || !matches!(
                 vertex_type.tt(),
-                TextureCoordinateType::None | TextureCoordinateType::Fixed16
+                TextureCoordinateType::None
+                    | TextureCoordinateType::Fixed16
+                    | TextureCoordinateType::Float32
             )
             || !matches!(
                 vertex_type.ct(),
                 VertexColorType::None | VertexColorType::Color8888
             )
-            || vertex_type.vt() != ModelCoordinateType::Fixed16
+            || !matches!(
+                vertex_type.vt(),
+                ModelCoordinateType::Fixed16 | ModelCoordinateType::Float32
+            )
         {
             tracing::error!("unsupported vertex type {:?}", vertex_type);
         }
@@ -168,6 +173,10 @@ impl State {
 
             let uv = match vertex_type.tt() {
                 TextureCoordinateType::Fixed16 => [cursor.read16() as f32, cursor.read16() as f32],
+                TextureCoordinateType::Float32 => [
+                    f32::from_bits(cursor.read32()),
+                    f32::from_bits(cursor.read32()),
+                ],
                 _ => [0.0, 0.0],
             };
 
@@ -186,6 +195,11 @@ impl State {
                     cursor.read16() as i16 as f32,
                     cursor.read16() as i16 as f32,
                     cursor.read16() as f32,
+                ],
+                ModelCoordinateType::Float32 => [
+                    f32::from_bits(cursor.read32()),
+                    f32::from_bits(cursor.read32()),
+                    f32::from_bits(cursor.read32()),
                 ],
                 _ => [0.0, 0.0, 0.0],
             };

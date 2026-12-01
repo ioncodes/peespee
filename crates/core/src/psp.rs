@@ -12,7 +12,7 @@ use crate::kernel::{
     MODULE_RETURN_SYSCALL, SYSCALL, WaitType,
 };
 use crate::scheduler::{Event, Scheduler};
-use crate::{Audio, Cpu, Display, GraphicsEngine, Memory, Mmio};
+use crate::{Audio, Cpu, Display, GraphicsEngine, Memory, Mmio, Mpeg};
 
 const CYCLES_PER_FRAME: u64 = cpu::cycles(FRAME_DURATION);
 const CYCLES_PER_AUDIO_BLOCK: u64 = CLOCK_FREQUENCY * BLOCK_SAMPLES as u64 / SAMPLE_RATE as u64;
@@ -24,6 +24,7 @@ pub struct Psp {
     pub(crate) scheduler: Scheduler,
     pub(crate) display: Display,
     pub(crate) ge: GraphicsEngine,
+    pub(crate) mpeg: Mpeg,
     pub(crate) input: Controller,
     pub(crate) audio: Audio,
     pub(crate) title: Option<String>,
@@ -68,6 +69,7 @@ impl Psp {
             display: Display::new(),
             ge: GraphicsEngine::new(),
             input: Controller::new(),
+            mpeg: Mpeg::new(),
             audio: Audio::new(),
             title,
         }

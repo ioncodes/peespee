@@ -9,7 +9,7 @@ use super::{
 use crate::audio::AudioFormat;
 use crate::cpu::{REG_A0, REG_V0, REG_V1};
 use crate::format::Prx;
-use crate::kernel::hle::umd;
+use crate::kernel::hle::{dma, mpeg, umd};
 use crate::{Address, Cpu, Memory, Psp};
 
 const JR_RA: u32 = 0x03E0_0008;
@@ -35,6 +35,7 @@ pub(crate) fn dispatch(psp: &mut Psp, code: u32) {
         SCE_KERNEL_EXIT_THREAD => threading::exit_thread.invoke(psp),
         SCE_KERNEL_SLEEP_THREAD_CB => threading::kernel_sleep_thread_callback.invoke(psp),
         SCE_KERNEL_DELAY_THREAD => threading::delay_thread.invoke(psp),
+        SCE_KERNEL_DELAY_THREAD_CB => threading::delay_thread_callback.invoke(psp),
         SCE_KERNEL_GET_THREAD_ID => threading::get_thread_id.invoke(psp),
         SCE_KERNEL_REFER_THREAD_STATUS => threading::refer_thread_status.invoke(psp),
         SCE_KERNEL_GET_THREAD_EXIT_STATUS => threading::get_thread_exit_status.invoke(psp),
@@ -107,6 +108,13 @@ pub(crate) fn dispatch(psp: &mut Psp, code: u32) {
         SCE_UMD_ACTIVATE => umd::activate.invoke(psp),
         SCE_UMD_GET_DRIVE_STAT => umd::drive_status.invoke(psp),
 
+        // dmac
+        SCE_DMAC_MEMCPY => dma::memcpy.invoke(psp),
+
+        // mpeg
+        SCE_MPEG_RINGBUFFER_CONSTRUCT => mpeg::create_ringbuffer.invoke(psp),
+        SCE_MPEG_RINGBUFFER_AVAILABLE_SIZE => mpeg::ringbuffer_available_size.invoke(psp),
+
         nid => {
             let name = nids::name(nid).unwrap_or("???");
             tracing::error!("Unimplemented import {nid:08X} [{name}]");
@@ -170,6 +178,8 @@ impl_handler!(a0: A0);
 impl_handler!(a0: A0, a1: A1);
 impl_handler!(a0: A0, a1: A1, a2: A2);
 impl_handler!(a0: A0, a1: A1, a2: A2, a3: A3);
+impl_handler!(a0: A0, a1: A1, a2: A2, a3: A3, t0: T0);
+impl_handler!(a0: A0, a1: A1, a2: A2, a3: A3, t0: T0, t1: T1);
 
 pub(crate) trait SyscallArg: Sized {
     fn decode(psp: &Psp, register: &mut u8) -> Self;

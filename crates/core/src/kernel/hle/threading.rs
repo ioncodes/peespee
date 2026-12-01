@@ -86,6 +86,10 @@ pub fn delay_thread(psp: &mut Psp, microseconds: u32) -> u32 {
     0
 }
 
+pub fn delay_thread_callback(psp: &mut Psp, microseconds: u32) -> u32 {
+    self::delay_thread(psp, microseconds)
+}
+
 pub fn get_thread_id(psp: &mut Psp) -> Handle {
     psp.kernel.threads.current.unwrap()
 }
