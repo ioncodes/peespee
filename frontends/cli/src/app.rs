@@ -142,6 +142,7 @@ impl<R: Present> Frontend<R> {
         let mut config = surface
             .get_default_config(&adapter, size.width.max(1), size.height.max(1))
             .expect("Surface is not supported by the adapter");
+        config.format = wgpu::TextureFormat::Rgba8Unorm;
         config.present_mode = wgpu::PresentMode::AutoNoVsync;
         surface.configure(&device, &config);
 

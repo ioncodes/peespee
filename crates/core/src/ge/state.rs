@@ -1,8 +1,8 @@
 use std::ops::{Index, IndexMut};
 
-use crate::ge::cmd::{ClearMode, Command, Opcode, TexturePixelFormat};
+use crate::ge::cmd::{BlendFactorA, BlendFactorB, ClearMode, Command, Opcode, TexturePixelFormat};
 use crate::ge::render::{
-    AlphaTestState, ClutState, Draw, RenderCommand, RenderState, TextureState,
+    AlphaTestState, BlendingState, ClutState, Draw, RenderCommand, RenderState, TextureState,
 };
 use crate::mmio::VRAM_ADDR;
 use crate::{Address, Memory};
@@ -120,6 +120,38 @@ impl State {
             mask: atest.amsk(),
         };
 
+        // blending
+        let blend_params = self.registers[Opcode::SetAlphaBlendingParameters];
+        let fixed_color_src = self.registers[Opcode::SetFixedColorA];
+        let fixed_color_dst = self.registers[Opcode::SetFixedColorB];
+        let blend_a = blend_params.blend_a();
+        let blend_b = blend_params.blend_b();
+        let blending = BlendingState {
+            enabled: self.registers[Opcode::AlphaBlendingEnable].abe()
+                && self.registers[Opcode::SetClearMode].set() == ClearMode::Normal,
+            src_factor: blend_a,
+            dst_factor: blend_b,
+            equation: blend_params.equ(),
+            fixed_color_src: if blend_a == BlendFactorA::FixA {
+                [
+                    fixed_color_src.r(),
+                    fixed_color_src.g(),
+                    fixed_color_src.b(),
+                ]
+            } else {
+                [0; 3]
+            },
+            fixed_color_dst: if blend_b == BlendFactorB::FixB {
+                [
+                    fixed_color_dst.r(),
+                    fixed_color_dst.g(),
+                    fixed_color_dst.b(),
+                ]
+            } else {
+                [0; 3]
+            },
+        };
+
         // framebuffer
         let framebuffer_address =
             Address(VRAM_ADDR + self.registers[Opcode::SetFrameBufferBasePoint].fbp());
@@ -130,6 +162,7 @@ impl State {
             texture,
 
             alpha_test,
+            blending,
 
             framebuffer_address,
             framebuffer_width,

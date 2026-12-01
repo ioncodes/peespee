@@ -48,7 +48,6 @@ impl GraphicsEngine {
         self.next_id += 1;
 
         tracing::trace!("Queued display list: {}", address);
-        debug_assert!(self.display_lists.len() < 64);
 
         self.display_lists.insert(
             handle,
@@ -77,6 +76,10 @@ impl GraphicsEngine {
         self.finished.pop_front()
     }
 
+    pub(crate) fn queue_len(&self) -> usize {
+        self.display_lists.len()
+    }
+
     pub fn update_stall_address(
         &mut self,
         memory: &impl Memory,
@@ -103,7 +106,8 @@ impl GraphicsEngine {
             tracing::trace!("Executing command: {:?}", cmd);
 
             if matches!(cmd.opcode(), Opcode::EndReading) {
-                break;
+                self.display_lists.remove(&handle);
+                return;
             }
 
             let command_address = list.address;

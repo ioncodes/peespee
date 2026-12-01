@@ -2,6 +2,8 @@ use crate::kernel::{GeCallback, Interrupt};
 use crate::mmio::VRAM_ADDR;
 use crate::{Address, Memory, Psp};
 
+const SCE_KERNEL_ERROR_OUT_OF_MEMORY: u32 = 0x80000022;
+
 pub fn get_edram_addr(_psp: &mut Psp) -> u32 {
     VRAM_ADDR
 }
@@ -12,6 +14,11 @@ pub fn enqueue_display_list(
     stall_address: Address,
     callback_id: i32,
 ) -> u32 {
+    if psp.ge.queue_len() >= 64 {
+        tracing::warn!("GE queue is full");
+        return SCE_KERNEL_ERROR_OUT_OF_MEMORY;
+    }
+
     let callback_id = (callback_id >= 0).then_some(callback_id as u32);
     let id = psp
         .ge

@@ -55,7 +55,7 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
         let uv = input.uv / vec2<f32>(textureDimensions(tex));
         let color = textureSample(tex, tex_sampler, uv) * input.color;
 
-        if uniforms.alpha_test_enabled != 0u && !test(
+        if uniforms.alpha_test_enabled != 0u && !test_alpha(
                 uniforms.alpha_test_function,
                 u32(round(color.a * 255.0)) & uniforms.alpha_test_mask,
                 uniforms.alpha_test_reference & uniforms.alpha_test_mask,
@@ -69,7 +69,7 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
     return input.color;
 }
 
-fn test(function: u32, value: u32, reference: u32) -> bool {
+fn test_alpha(function: u32, value: u32, reference: u32) -> bool {
     switch function {
         case TEST_NEVER:         { return false; }
         case TEST_EQUAL:         { return value == reference; }

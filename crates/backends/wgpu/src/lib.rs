@@ -1,3 +1,4 @@
+mod blending;
 mod primitive;
 mod texture;
 
@@ -5,7 +6,8 @@ use std::collections::HashMap;
 
 use psp_core::display::{DISPLAY_HEIGHT, DISPLAY_WIDTH};
 use psp_core::ge::render::{
-    DisplayFramebuffer, RenderCommand, Renderer, TestFunction, TextureState, Vertex,
+    BlendingState, DisplayFramebuffer, RenderCommand, RenderState, Renderer, TestFunction,
+    TextureState, Vertex,
 };
 use psp_core::{Address, Memory, Mmio};
 use rustc_hash::FxHashMap;
@@ -18,7 +20,8 @@ const FRAMEBUFFER_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 pub struct WgpuRenderer {
     device: wgpu::Device,
     queue: wgpu::Queue,
-    pipeline: wgpu::RenderPipeline,
+    shader: wgpu::ShaderModule,
+    pipelines: FxHashMap<wgpu::BlendState, wgpu::RenderPipeline>,
     encoder: Option<wgpu::CommandEncoder>,
 
     framebuffers: HashMap<Address, wgpu::TextureView>,
@@ -36,34 +39,7 @@ pub struct WgpuRenderer {
 
 impl WgpuRenderer {
     pub fn new(device: wgpu::Device, queue: wgpu::Queue) -> Self {
-        let layout = wgpu::VertexBufferLayout {
-            array_stride: size_of::<Vertex>() as wgpu::BufferAddress,
-            step_mode: wgpu::VertexStepMode::Vertex,
-            attributes: &wgpu::vertex_attr_array![0 => Float32x3, 1 => Unorm8x4, 2 => Float32x2],
-        };
-
         let shader = device.create_shader_module(wgpu::include_wgsl!("shaders/ubershader.wgsl"));
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("draw"),
-            layout: None,
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some("vs_main"),
-                compilation_options: Default::default(),
-                buffers: &[Some(layout)],
-            },
-            primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: None,
-            multisample: wgpu::MultisampleState::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some("fs_main"),
-                compilation_options: Default::default(),
-                targets: &[Some(FRAMEBUFFER_FORMAT.into())],
-            }),
-            multiview_mask: None,
-            cache: None,
-        });
 
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("texture"),
@@ -89,7 +65,8 @@ impl WgpuRenderer {
         Self {
             device,
             queue,
-            pipeline,
+            shader,
+            pipelines: FxHashMap::default(),
             encoder: None,
             framebuffers: HashMap::new(),
             displayed: Address::NULL,
@@ -108,6 +85,48 @@ impl WgpuRenderer {
         self.framebuffers
             .get(&self.displayed)
             .unwrap_or(&self.display_view)
+    }
+
+    fn pipeline(&mut self, blending: &BlendingState) -> (wgpu::RenderPipeline, wgpu::Color) {
+        let (blend_state, blend_constant) = blending::blend_state(blending);
+        let pipeline = self.pipelines
+            .entry(blend_state)
+            .or_insert_with(|| {
+                let layout = wgpu::VertexBufferLayout {
+                    array_stride: size_of::<Vertex>() as wgpu::BufferAddress,
+                    step_mode: wgpu::VertexStepMode::Vertex,
+                    attributes: &wgpu::vertex_attr_array![0 => Float32x3, 1 => Unorm8x4, 2 => Float32x2],
+                };
+
+                self.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                    label: Some("draw"),
+                    layout: None,
+                    vertex: wgpu::VertexState {
+                        module: &self.shader,
+                        entry_point: Some("vs_main"),
+                        compilation_options: Default::default(),
+                        buffers: &[Some(layout)],
+                    },
+                    primitive: wgpu::PrimitiveState::default(),
+                    depth_stencil: None,
+                    multisample: wgpu::MultisampleState::default(),
+                    fragment: Some(wgpu::FragmentState {
+                        module: &self.shader,
+                        entry_point: Some("fs_main"),
+                        compilation_options: Default::default(),
+                        targets: &[
+                            Some(wgpu::ColorTargetState {
+                                format: FRAMEBUFFER_FORMAT,
+                                blend: Some(blend_state),
+                                write_mask: wgpu::ColorWrites::ALL,
+                            })
+                        ],
+                    }),
+                    multiview_mask: None,
+                    cache: None,
+                })
+            }).clone();
+        (pipeline, blend_constant)
     }
 
     fn framebuffer(&mut self, memory: &Mmio, address: Address, stride: u32) -> &wgpu::TextureView {
@@ -170,20 +189,12 @@ impl Renderer for WgpuRenderer {
                 continue;
             }
 
-            let (texture_enabled, texture_view) = match &draw.state.texture {
-                Some(texture) => (true, self.texture(memory, texture)),
-                None => (false, self.dummy_view.clone()),
+            let texture_view = match &draw.state.texture {
+                Some(texture) => self.texture(memory, texture),
+                None => self.dummy_view.clone(),
             };
 
-            let alpha_test = &draw.state.alpha_test;
-            let uniforms = Uniforms {
-                texture_enabled,
-
-                alpha_test_enabled: alpha_test.enabled,
-                alpha_test_function: alpha_test.function,
-                alpha_test_reference: alpha_test.reference,
-                alpha_test_mask: alpha_test.mask,
-            };
+            let uniforms = Uniforms::from_render_state(&draw.state);
             let uniform_buffer =
                 self.device
                     .create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -192,9 +203,10 @@ impl Renderer for WgpuRenderer {
                         usage: wgpu::BufferUsages::UNIFORM,
                     });
 
+            let (pipeline, blend_constant) = self.pipeline(&draw.state.blending);
             let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("draw"),
-                layout: &self.pipeline.get_bind_group_layout(0),
+                layout: &pipeline.get_bind_group_layout(0),
                 entries: &[
                     wgpu::BindGroupEntry {
                         binding: 0,
@@ -237,7 +249,8 @@ impl Renderer for WgpuRenderer {
                 })],
                 ..Default::default()
             });
-            pass.set_pipeline(&self.pipeline);
+            pass.set_pipeline(&pipeline);
+            pass.set_blend_constant(blend_constant);
             pass.set_bind_group(0, &bind_group, &[]);
             pass.set_vertex_buffer(0, buffer.slice(..));
 
@@ -311,6 +324,17 @@ struct Uniforms {
 }
 
 impl Uniforms {
+    fn from_render_state(state: &RenderState) -> Self {
+        Self {
+            texture_enabled: state.texture.is_some(),
+
+            alpha_test_enabled: state.alpha_test.enabled,
+            alpha_test_function: state.alpha_test.function,
+            alpha_test_reference: state.alpha_test.reference,
+            alpha_test_mask: state.alpha_test.mask,
+        }
+    }
+
     fn to_bytes(&self) -> [u8; 20] {
         bytemuck::cast([
             self.texture_enabled as u32,

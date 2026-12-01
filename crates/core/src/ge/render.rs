@@ -1,5 +1,6 @@
 pub use super::cmd::{
-    ColorFormat, Primitive, TestFunction, TextureFunction, TexturePixelFormat, TextureStorageMode,
+    BlendEquation, BlendFactorA, BlendFactorB, ColorFormat, Primitive, TestFunction,
+    TextureFunction, TexturePixelFormat, TextureStorageMode,
 };
 use crate::{Address, Mmio};
 
@@ -61,10 +62,20 @@ pub struct AlphaTestState {
     pub mask: u8,
 }
 
+pub struct BlendingState {
+    pub enabled: bool,
+    pub src_factor: BlendFactorA,
+    pub dst_factor: BlendFactorB,
+    pub equation: BlendEquation,
+    pub fixed_color_src: [u8; 3],
+    pub fixed_color_dst: [u8; 3],
+}
+
 pub struct RenderState {
     pub texture: Option<TextureState>,
 
     pub alpha_test: AlphaTestState,
+    pub blending: BlendingState,
 
     pub framebuffer_address: Address,
     pub framebuffer_width: u32,
