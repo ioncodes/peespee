@@ -7,6 +7,8 @@ use crate::scheduler::Event;
 use crate::{Address, Memory, Psp};
 
 const SCE_KERNEL_ERROR_NOT_DORMANT: u32 = 0x800201a4;
+const SCE_KERNEL_TH_NO_FILLSTACK: u32 = 0x00100000;
+const SCE_KERNEL_TH_CLEAR_STACK: u32 = 0x00200000;
 
 pub fn create_thread(
     psp: &mut Psp,
@@ -14,10 +16,15 @@ pub fn create_thread(
     entry: Address,
     priority: u32,
     stack_size: u32,
+    attr: u32,
 ) -> Handle {
     let handle = psp.kernel.allocate_handle();
     let stack = psp.kernel.allocate_handle();
     let stack_bottom = psp.kernel.memory.alloc_high(stack, stack_size, &name);
+
+    if attr & SCE_KERNEL_TH_NO_FILLSTACK == 0 {
+        psp.mmio.fill(stack_bottom, stack_size as usize, 0xFF);
+    }
 
     let thread = Thread::new(
         handle,
@@ -27,6 +34,7 @@ pub fn create_thread(
         stack,
         stack_bottom.into(),
         stack_size,
+        attr & SCE_KERNEL_TH_CLEAR_STACK != 0,
     );
     psp.kernel
         .threads
@@ -51,6 +59,10 @@ pub fn exit_delete_thread(psp: &mut Psp, status: i32) {
     let current = psp.kernel.threads.current.unwrap();
     psp.kernel.threads.exit_current(status);
     let thread = psp.kernel.threads.delete(current);
+    if thread.clear_stack {
+        psp.mmio
+            .fill(thread.stack_bottom, thread.stack_size as usize, 0);
+    }
     psp.kernel.memory.free(thread.stack);
 }
 
@@ -60,6 +72,10 @@ pub fn exit_thread(psp: &mut Psp, status: i32) {
 
 pub fn delete_thread(psp: &mut Psp, handle: Handle) {
     let thread = psp.kernel.threads.delete(handle);
+    if thread.clear_stack {
+        psp.mmio
+            .fill(thread.stack_bottom, thread.stack_size as usize, 0);
+    }
     psp.kernel.memory.free(thread.stack);
 }
 

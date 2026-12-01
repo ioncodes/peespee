@@ -28,6 +28,7 @@ impl ThreadManager {
             root_stack,
             root_stack_bottom,
             ROOT_STACK_SIZE,
+            false,
         );
         root_thread.state = ThreadState::Ready;
 
@@ -143,7 +144,9 @@ pub struct Thread {
     pub state: ThreadState,
     pub stack: Handle,
     pub stack_bottom: u32,
+    pub stack_size: u32,
     pub exit_status: i32,
+    pub clear_stack: bool, // relevant when deleting!!
 }
 
 impl Thread {
@@ -155,6 +158,7 @@ impl Thread {
         stack: Handle,
         stack_bottom: u32,
         stack_size: u32,
+        clear_stack: bool,
     ) -> Self {
         tracing::info!(name = %name, addr = format_args!("{:08x}", addr), priority, "thread created");
 
@@ -172,7 +176,9 @@ impl Thread {
             state: ThreadState::Dormant,
             stack,
             stack_bottom,
+            stack_size,
             exit_status: 0,
+            clear_stack,
         }
     }
 

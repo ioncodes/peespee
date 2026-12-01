@@ -85,6 +85,7 @@ impl Kernel {
         root_thread.context.set_pc(pc.into());
         root_thread.context.set_gpr(REG_GP, gp.into());
 
+        memory.fill(root_thread.stack_bottom, ROOT_STACK_SIZE as usize, 0xFF);
         root_thread.init_thread_local_area(memory);
         let argument = format!("{path}\0");
         root_thread.push_arguments(argument.as_bytes(), memory);
