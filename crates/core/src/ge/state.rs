@@ -1,13 +1,9 @@
 use std::ops::{Index, IndexMut};
 
-use crate::ge::cmd::{
-    ClearMode, Command, IndexType, ModelCoordinateType, NormalType, Opcode, TextureCoordinateType,
-    TexturePixelFormat, TransformMode, VertexColorType, WeightType,
-};
+use crate::ge::cmd::{ClearMode, Command, Opcode, TexturePixelFormat};
 use crate::ge::render::{
-    AlphaTestState, ClutState, Draw, RenderCommand, RenderState, TextureState, Vertex,
+    AlphaTestState, ClutState, Draw, RenderCommand, RenderState, TextureState,
 };
-use crate::ge::vtx::VertexCursor;
 use crate::mmio::VRAM_ADDR;
 use crate::{Address, Memory};
 
@@ -15,8 +11,8 @@ const CLUT_SIZE: usize = 1024;
 const CLUT_BLOCK_SIZE: usize = 32;
 
 pub(super) struct State {
-    registers: Registers,
-    vertex_address: Address,
+    pub(super) registers: Registers,
+    pub(super) vertex_address: Address,
     clut: Vec<u8>,
     pub(super) render_commands: Vec<RenderCommand>,
 }
@@ -140,83 +136,9 @@ impl State {
             framebuffer_format,
         }
     }
-
-    fn decode_vertices(&mut self, memory: &impl Memory, count: u16) -> Vec<Vertex> {
-        let vertex_type = self.registers[Opcode::SetVertexType];
-
-        if vertex_type.tru() != TransformMode::Through
-            || vertex_type.it() != IndexType::None
-            || vertex_type.wt() != WeightType::None
-            || vertex_type.nt() != NormalType::None
-            || vertex_type.mc() != 0
-            || !matches!(
-                vertex_type.tt(),
-                TextureCoordinateType::None
-                    | TextureCoordinateType::Fixed16
-                    | TextureCoordinateType::Float32
-            )
-            || !matches!(
-                vertex_type.ct(),
-                VertexColorType::None | VertexColorType::Color8888
-            )
-            || !matches!(
-                vertex_type.vt(),
-                ModelCoordinateType::Fixed16 | ModelCoordinateType::Float32
-            )
-        {
-            tracing::error!("unsupported vertex type {:?}", vertex_type);
-        }
-
-        let mut vertices = Vec::with_capacity(count as usize);
-        for _ in 0..count {
-            let mut cursor = VertexCursor::new(memory, self.vertex_address);
-
-            let uv = match vertex_type.tt() {
-                TextureCoordinateType::Fixed16 => [cursor.read16() as f32, cursor.read16() as f32],
-                TextureCoordinateType::Float32 => [
-                    f32::from_bits(cursor.read32()),
-                    f32::from_bits(cursor.read32()),
-                ],
-                _ => [0.0, 0.0],
-            };
-
-            let color = match vertex_type.ct() {
-                VertexColorType::None => {
-                    let color = self.registers[Opcode::SetModelColorAmbient];
-                    let alpha = self.registers[Opcode::SetModelColorAlpha];
-                    [color.r(), color.g(), color.b(), alpha.a()]
-                }
-                VertexColorType::Color8888 => cursor.read32().to_le_bytes(),
-                _ => [0, 0, 0, 0],
-            };
-
-            let position = match vertex_type.vt() {
-                ModelCoordinateType::Fixed16 if vertex_type.tru() == TransformMode::Through => [
-                    cursor.read16() as i16 as f32,
-                    cursor.read16() as i16 as f32,
-                    cursor.read16() as f32,
-                ],
-                ModelCoordinateType::Float32 => [
-                    f32::from_bits(cursor.read32()),
-                    f32::from_bits(cursor.read32()),
-                    f32::from_bits(cursor.read32()),
-                ],
-                _ => [0.0, 0.0, 0.0],
-            };
-
-            self.vertex_address = cursor.finish();
-            vertices.push(Vertex {
-                position,
-                color,
-                uv,
-            });
-        }
-
-        vertices
-    }
 }
 
-struct Registers([Command; 256]);
+pub(super) struct Registers([Command; 256]);
 
 impl Index<Opcode> for Registers {
     type Output = Command;

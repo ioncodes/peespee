@@ -1,5 +1,5 @@
 pub struct Mpeg {
-    pub bullshit: u32
+    pub bullshit: u32,
 }
 
 impl Mpeg {
