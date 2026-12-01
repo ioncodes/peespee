@@ -6,6 +6,8 @@ use crate::kernel::threads::{Thread, ThreadState, WaitType};
 use crate::scheduler::Event;
 use crate::{Address, Memory, Psp};
 
+const SCE_KERNEL_ERROR_NOT_DORMANT: u32 = 0x800201a4;
+
 pub fn create_thread(
     psp: &mut Psp,
     name: String,
@@ -46,13 +48,32 @@ pub fn start_thread(psp: &mut Psp, handle: Handle, arg_size: u32, arg_addr: Addr
 }
 
 pub fn exit_delete_thread(psp: &mut Psp, status: i32) {
-    let thread = psp.kernel.threads.exit_current(status);
+    let current = psp.kernel.threads.current.unwrap();
+    psp.kernel.threads.exit_current(status);
+    let thread = psp.kernel.threads.delete(current);
+    psp.kernel.memory.free(thread.stack);
+}
+
+pub fn exit_thread(psp: &mut Psp, status: i32) {
+    psp.kernel.threads.exit_current(status);
+}
+
+pub fn delete_thread(psp: &mut Psp, handle: Handle) {
+    let thread = psp.kernel.threads.delete(handle);
     psp.kernel.memory.free(thread.stack);
 }
 
 pub fn kernel_sleep_thread_callback(psp: &mut Psp) -> u32 {
     psp.kernel.threads.wait_current(WaitType::SleepCallback);
     0
+}
+
+pub fn get_thread_exit_status(psp: &mut Psp, handle: Handle) -> u32 {
+    let thread = &psp.kernel.threads[handle];
+    if thread.state != ThreadState::Dormant {
+        return SCE_KERNEL_ERROR_NOT_DORMANT;
+    }
+    thread.exit_status as u32
 }
 
 pub fn delay_thread(psp: &mut Psp, microseconds: u32) -> u32 {

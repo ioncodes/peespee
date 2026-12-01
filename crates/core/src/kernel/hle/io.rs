@@ -2,6 +2,8 @@ use crate::{Address, Memory, Psp};
 
 pub const SCE_ERROR_ERRNO_ENOENT: u32 = 0x80010002;
 pub const SCE_KERNEL_ERROR_BADF: u32 = 0x80020323;
+const SCE_STM_FDIR: u32 = 0x1000;
+const SCE_STM_FREG: u32 = 0x2000;
 
 pub fn open(psp: &mut Psp, path: String, flags: u32) -> u32 {
     // fd or error code
@@ -68,4 +70,37 @@ pub fn seek32(psp: &mut Psp, fd: u32, offset: i32, whence: u32) -> u32 {
 
 pub fn seek64(psp: &mut Psp, fd: u32, offset: i64, whence: u32) -> u64 {
     psp.kernel.vfs.seek(fd, offset, whence)
+}
+
+pub fn get_status(psp: &mut Psp, path: String, output: Address) -> u32 {
+    let Some(file) = psp.kernel.vfs.status(&path) else {
+        tracing::debug!(path, "sceIoGetstat on a missing file");
+        return SCE_ERROR_ERRNO_ENOENT;
+    };
+
+    let status = IoStatus {
+        mode: if file.directory {
+            SCE_STM_FDIR
+        } else {
+            SCE_STM_FREG
+        },
+        size: file.size,
+        private: [file.sector, 0, 0, 0, 0, 0],
+        ..Default::default()
+    };
+    psp.mmio.write(output, bytemuck::bytes_of(&status));
+
+    0
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Default, bytemuck::Pod, bytemuck::Zeroable)]
+struct IoStatus {
+    mode: u32,
+    attributes: u32,
+    size: u64,
+    creation_time: [u32; 4],
+    access_time: [u32; 4],
+    modification_time: [u32; 4],
+    private: [u32; 6],
 }

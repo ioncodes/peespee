@@ -32,10 +32,13 @@ pub(crate) fn dispatch(psp: &mut Psp, code: u32) {
         SCE_KERNEL_CREATE_THREAD => threading::create_thread.invoke(psp),
         SCE_KERNEL_START_THREAD => threading::start_thread.invoke(psp),
         SCE_KERNEL_EXIT_DELETE_THREAD => threading::exit_delete_thread.invoke(psp),
+        SCE_KERNEL_EXIT_THREAD => threading::exit_thread.invoke(psp),
         SCE_KERNEL_SLEEP_THREAD_CB => threading::kernel_sleep_thread_callback.invoke(psp),
         SCE_KERNEL_DELAY_THREAD => threading::delay_thread.invoke(psp),
         SCE_KERNEL_GET_THREAD_ID => threading::get_thread_id.invoke(psp),
         SCE_KERNEL_REFER_THREAD_STATUS => threading::refer_thread_status.invoke(psp),
+        SCE_KERNEL_GET_THREAD_EXIT_STATUS => threading::get_thread_exit_status.invoke(psp),
+        SCE_KERNEL_DELETE_THREAD => threading::delete_thread.invoke(psp),
 
         // callbacks
         SCE_KERNEL_CREATE_CALLBACK => callbacks::create_callback.invoke(psp),
@@ -72,6 +75,7 @@ pub(crate) fn dispatch(psp: &mut Psp, code: u32) {
         SCE_IO_CHDIR => io::change_directory.invoke(psp),
         SCE_IO_LSEEK => io::seek64.invoke(psp),
         SCE_IO_LSEEK32 => io::seek32.invoke(psp),
+        SCE_IO_GETSTAT => io::get_status.invoke(psp),
 
         // ge
         SCE_GE_EDRAM_GET_ADDR => ge::get_edram_addr.invoke(psp),
@@ -115,8 +119,7 @@ pub(crate) fn dispatch(psp: &mut Psp, code: u32) {
 
 fn return_from_module(psp: &mut Psp) {
     // The module entry point returns its status in $v0.
-    let thread = psp.kernel.threads.exit_current(psp.cpu.gpr(REG_V0) as i32);
-    psp.kernel.memory.free(thread.stack);
+    psp.kernel.threads.exit_current(psp.cpu.gpr(REG_V0) as i32);
     psp.kernel.reschedule(&mut psp.cpu);
 }
 

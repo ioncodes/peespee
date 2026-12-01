@@ -1320,7 +1320,7 @@ pub enum TextureMapMode {
 }
 
 #[chapa::bitenum]
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, Hash)]
 pub enum TextureStorageMode {
     #[fallback]
     Normal = 0,
@@ -1351,6 +1351,27 @@ pub enum TexturePixelFormat {
     Dxt5 = 0b1010,
     #[fallback]
     Reserved = 0b1011,
+}
+
+impl TexturePixelFormat {
+    pub fn bits_per_texel(&self) -> usize {
+        match self {
+            TexturePixelFormat::Color5650 => 16,
+            TexturePixelFormat::Color5551 => 16,
+            TexturePixelFormat::Color4444 => 16,
+            TexturePixelFormat::Color8888 => 32,
+            TexturePixelFormat::Index4 => 4,
+            TexturePixelFormat::Index8 => 8,
+            TexturePixelFormat::Index16 => 16,
+            TexturePixelFormat::Index32 => 32,
+            TexturePixelFormat::Dxt1 => 4,
+            TexturePixelFormat::Dxt3 => 8,
+            TexturePixelFormat::Dxt5 => 8,
+            TexturePixelFormat::Reserved => {
+                unimplemented!("unsupported texture pixel format Reserved")
+            }
+        }
+    }
 }
 
 #[chapa::bitenum]

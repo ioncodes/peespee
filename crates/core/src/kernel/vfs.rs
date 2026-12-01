@@ -77,6 +77,12 @@ impl Vfs {
         fd
     }
 
+    pub fn status(&self, path: &str) -> Option<FileStatus> {
+        let resolved = self.resolve(path);
+        let (handler, rel) = self.find_handler(&resolved)?;
+        handler.status(rel)
+    }
+
     pub fn read(&mut self, fd: u32, buffer: &mut [u8]) -> usize {
         self.fds.get_mut(&fd).unwrap().read(buffer)
     }
@@ -208,6 +214,15 @@ impl VfsHandler for HostFileSystem {
     fn is_directory(&self, path: &str) -> bool {
         self.root.join(path).is_dir()
     }
+
+    fn status(&self, path: &str) -> Option<FileStatus> {
+        let metadata = std::fs::metadata(self.root.join(path)).ok()?;
+        Some(FileStatus {
+            directory: metadata.is_dir(),
+            size: metadata.len(),
+            sector: 0,
+        })
+    }
 }
 
 impl VfsHandler for Iso {
@@ -220,17 +235,38 @@ impl VfsHandler for Iso {
             );
         }
 
+        if let Some(s) = path.strip_prefix("sce_lbn") {
+            let parts: Vec<&str> = s.split("_size").collect();
+            let lba = u32::from_str_radix(parts[0].trim_start_matches("0x"), 16).unwrap();
+            let size = u32::from_str_radix(parts[1].trim_start_matches("0x"), 16).unwrap();
+            return Some(OpenFile::Disc(Cursor::new(
+                self.sectors(lba, size as usize),
+            )));
+        }
+
         Iso::open(self, path).map(|file| OpenFile::Disc(Cursor::new(file)))
     }
 
     fn is_directory(&self, path: &str) -> bool {
         Iso::is_directory(self, path)
     }
+
+    fn status(&self, path: &str) -> Option<FileStatus> {
+        let lba = self.sector(path)?;
+        let range = self.file_range(path)?;
+
+        Some(FileStatus {
+            directory: self.is_directory(path),
+            size: range.len() as u64,
+            sector: lba,
+        })
+    }
 }
 
 trait VfsHandler {
     fn open(&self, path: &str, flags: u32) -> Option<OpenFile>;
     fn is_directory(&self, path: &str) -> bool;
+    fn status(&self, path: &str) -> Option<FileStatus>;
 }
 
 enum OpenFile {
@@ -276,4 +312,10 @@ impl OpenFile {
             Self::Directory => unimplemented!("sceIoLseek on a directory descriptor"),
         }
     }
+}
+
+pub struct FileStatus {
+    pub directory: bool,
+    pub size: u64,
+    pub sector: u32,
 }

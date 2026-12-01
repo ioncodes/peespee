@@ -56,12 +56,27 @@ impl Iso {
     pub fn files(&self) -> IsoFiles<'_> {
         IsoFiles {
             iso: self,
-            directories: vec![(String::new(), self.read_directory(self.image.root_dir().dir_ref()))],
+            directories: vec![(
+                String::new(),
+                self.read_directory(self.image.root_dir().dir_ref()),
+            )],
         }
     }
 
-    fn file_range(&self, path: &str) -> Option<Range<usize>> {
+    pub fn sector(&self, path: &str) -> Option<u32> {
+        let entry = self.entry(path)?;
+        Some(entry.extents().next().expect("file has no extent").sector.0 as u32)
+    }
+
+    pub fn file_range(&self, path: &str) -> Option<Range<usize>> {
         Some(Self::entry_range(&self.entry(path)?))
+    }
+
+    pub fn sectors(&self, lba: u32, size: usize) -> IsoSlice {
+        IsoSlice {
+            buffer: self.buffer.clone(),
+            range: lba as usize * SECTOR_SIZE..lba as usize * SECTOR_SIZE + size,
+        }
     }
 
     fn entry_range(entry: &DirEntry) -> Range<usize> {
@@ -132,7 +147,8 @@ impl Iterator for IsoFiles<'_> {
                 let directory = entry
                     .as_dir_ref(&self.iso.image)
                     .unwrap_or_else(|error| panic!("failed to open {path}: {error}"));
-                self.directories.push((path, self.iso.read_directory(directory)));
+                self.directories
+                    .push((path, self.iso.read_directory(directory)));
             } else {
                 return Some(IsoFile {
                     path,

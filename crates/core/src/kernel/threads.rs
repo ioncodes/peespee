@@ -42,10 +42,15 @@ impl ThreadManager {
         self.threads.insert(thread.handle, thread);
     }
 
-    pub(crate) fn exit_current(&mut self, status: i32) -> Thread {
-        let thread = self.threads.remove(&self.current.unwrap()).unwrap();
-        tracing::info!(status, thread = %thread.name, "thread exited");
-        thread
+    pub(crate) fn exit_current(&mut self, status: i32) {
+        let current = self.current.unwrap();
+        let thread = &mut self[current];
+        thread.state = ThreadState::Dormant;
+        thread.exit_status = status;
+    }
+
+    pub(crate) fn delete(&mut self, handle: Handle) -> Thread {
+        self.threads.remove(&handle).unwrap()
     }
 
     pub(crate) fn wait_current(&mut self, wait_type: WaitType) {
@@ -138,6 +143,7 @@ pub struct Thread {
     pub state: ThreadState,
     pub stack: Handle,
     pub stack_bottom: u32,
+    pub exit_status: i32,
 }
 
 impl Thread {
@@ -166,6 +172,7 @@ impl Thread {
             state: ThreadState::Dormant,
             stack,
             stack_bottom,
+            exit_status: 0,
         }
     }
 
