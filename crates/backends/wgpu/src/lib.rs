@@ -151,7 +151,7 @@ impl WgpuRenderer {
         }
 
         self.texture_cache
-            .entry(TextureKey::from_state(texture))
+            .entry(TextureKey::from_state(texture, memory))
             .or_insert_with(|| {
                 let pixels = texture::decode_texture(memory, texture);
                 self.device
@@ -183,7 +183,7 @@ impl Renderer for WgpuRenderer {
             let draw = match command {
                 RenderCommand::Draw(draw) => draw,
                 RenderCommand::FlushTextures => {
-                    self.texture_cache.clear();
+                    //self.texture_cache.clear();
                     continue;
                 }
             };

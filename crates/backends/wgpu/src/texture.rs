@@ -9,11 +9,12 @@ pub(crate) struct TextureKey {
     stride: u32,
     format: TexturePixelFormat,
     mode: TextureStorageMode,
-    clut: u64, // hash of clut content
+    clut: u64,    // hash of clut content
+    texture: u64, // hash of texture content
 }
 
 impl TextureKey {
-    pub(crate) fn from_state(texture: &TextureState) -> Self {
+    pub(crate) fn from_state(texture: &TextureState, memory: &Mmio) -> Self {
         Self {
             address: texture.address,
             width: texture.width,
@@ -26,30 +27,29 @@ impl TextureKey {
             } else {
                 0
             },
+            texture: {
+                let mut raw = vec![0; texture.size()];
+                memory.read(texture.address, &mut raw);
+                xxhash_rust::xxh3::xxh3_64(&raw)
+            },
         }
     }
 }
 
 pub(crate) fn decode_texture(memory: &Mmio, texture: &TextureState) -> Vec<[u8; 4]> {
-    let read = |size| {
-        let mut raw = vec![0; size];
-        memory.read(texture.address, &mut raw);
-        raw
-    };
+    let mut buffer = vec![0; texture.size()];
+    memory.read(texture.address, &mut buffer);
 
     let width = texture.width as usize;
     let height = texture.height as usize;
     let stride = texture.stride as usize;
-    let bits_per_texel = texture.format.bits_per_texel();
-    let size = (((height - 1) * stride + width) * bits_per_texel).div_ceil(8);
 
     let unswizzled = match texture.mode {
-        TextureStorageMode::Normal => read(size),
+        TextureStorageMode::Normal => buffer,
         TextureStorageMode::Fast => {
-            let byte_width = stride * bits_per_texel / 8;
+            let byte_width = stride * texture.format.bits_per_texel() / 8;
             let blocks_per_band = byte_width / 16;
-            let buffer = read(height.div_ceil(8) * 8 * byte_width);
-            let mut raw = vec![0; buffer.len().max(size)];
+            let mut raw = vec![0; buffer.len()];
 
             for (index, piece) in buffer.chunks_exact(16).enumerate() {
                 let (block, row) = (index / 8, index % 8);
@@ -64,6 +64,7 @@ pub(crate) fn decode_texture(memory: &Mmio, texture: &TextureState) -> Vec<[u8; 
     let texels: Vec<[u8; 4]> = match texture.format {
         TexturePixelFormat::Color8888 => bytemuck::cast_slice(&unswizzled).to_vec(),
         TexturePixelFormat::Color5551 => decode_color5551(&unswizzled),
+        TexturePixelFormat::Color5650 => decode_color5650(&unswizzled),
         TexturePixelFormat::Index4 | TexturePixelFormat::Index8 => {
             let indices = match texture.format {
                 TexturePixelFormat::Index4 => unswizzled
@@ -77,6 +78,7 @@ pub(crate) fn decode_texture(memory: &Mmio, texture: &TextureState) -> Vec<[u8; 
             let palette: &[[u8; 4]] = match clut.format {
                 ColorFormat::Color8888 => bytemuck::cast_slice(&clut.data),
                 ColorFormat::Color5551 => &decode_color5551(&clut.data),
+                ColorFormat::Color5650 => &decode_color5650(&clut.data),
                 format => unimplemented!("unsupported CLUT format {format:?}"),
             };
 
@@ -94,8 +96,8 @@ pub(crate) fn decode_texture(memory: &Mmio, texture: &TextureState) -> Vec<[u8; 
         .collect()
 }
 
-fn decode_color5551(unswizzled: &[u8]) -> Vec<[u8; 4]> {
-    unswizzled
+fn decode_color5551(linear: &[u8]) -> Vec<[u8; 4]> {
+    linear
         .chunks_exact(2)
         .map(|color| {
             let color = u16::from_le_bytes([color[0], color[1]]);
@@ -104,6 +106,21 @@ fn decode_color5551(unswizzled: &[u8]) -> Vec<[u8; 4]> {
                 (((color >> 5) & 0x1F) as u8) << 3,
                 (((color >> 10) & 0x1F) as u8) << 3,
                 (((color >> 15) & 0x01) as u8) * 255,
+            ]
+        })
+        .collect()
+}
+
+fn decode_color5650(linear: &[u8]) -> Vec<[u8; 4]> {
+    linear
+        .chunks_exact(2)
+        .map(|color| {
+            let color = u16::from_le_bytes([color[0], color[1]]);
+            [
+                (((color >> 0) & 0x1F) as u8) << 3,
+                (((color >> 5) & 0x3F) as u8) << 2,
+                (((color >> 11) & 0x1F) as u8) << 3,
+                255,
             ]
         })
         .collect()

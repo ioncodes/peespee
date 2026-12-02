@@ -43,7 +43,8 @@ impl Mmio {
 
 impl Mmio {
     // the backing memory from addr to the end of its region, None for MMIO
-    fn memory(&self, addr: u32) -> Option<&[u8]> {
+    fn memory(&self, addr: impl Into<Address>) -> Option<&[u8]> {
+        let addr = u32::from(addr.into()) & PHYSICAL_ADDRESS_MASK;
         let (memory, base) = match addr {
             SCRATCHPAD_ADDR..SCRATCHPAD_END => (&self.scratchpad, SCRATCHPAD_ADDR),
             VRAM_ADDR..VRAM_END => (&self.video_memory, VRAM_ADDR),
@@ -56,7 +57,8 @@ impl Mmio {
         Some(&memory[(addr - base) as usize..])
     }
 
-    fn memory_mut(&mut self, addr: u32) -> Option<&mut [u8]> {
+    fn memory_mut(&mut self, addr: impl Into<Address>) -> Option<&mut [u8]> {
+        let addr = u32::from(addr.into()) & PHYSICAL_ADDRESS_MASK;
         let (memory, base) = match addr {
             SCRATCHPAD_ADDR..SCRATCHPAD_END => (&mut self.scratchpad, SCRATCHPAD_ADDR),
             VRAM_ADDR..VRAM_END => (&mut self.video_memory, VRAM_ADDR),
@@ -69,7 +71,8 @@ impl Mmio {
         Some(&mut memory[(addr - base) as usize..])
     }
 
-    fn read_io(&self, addr: u32) -> u8 {
+    fn read_io(&self, addr: impl Into<Address>) -> u8 {
+        let addr = u32::from(addr.into()) & PHYSICAL_ADDRESS_MASK;
         match addr {
             0x1c00_0000..=0x1fbf_ffff | 0x1fd0_0000..=0x1fd0_ffff => {
                 tracing::error!("MMIO read8 at address {:08x}", addr);
@@ -79,7 +82,8 @@ impl Mmio {
         }
     }
 
-    fn write_io(&mut self, addr: u32, value: u8) {
+    fn write_io(&mut self, addr: impl Into<Address>, value: u8) {
+        let addr = u32::from(addr.into()) & PHYSICAL_ADDRESS_MASK;
         match addr {
             0x1c00_0000..=0x1fbf_ffff | 0x1fd0_0000..=0x1fd0_ffff => {
                 tracing::error!("MMIO write8 at address {:08x} = {:02x}", addr, value);
@@ -91,6 +95,22 @@ impl Mmio {
 }
 
 impl Memory for Mmio {
+    fn read(&self, addr: impl Into<Address>, buffer: &mut [u8]) {
+        if buffer.is_empty() {
+            return;
+        }
+
+        buffer.copy_from_slice(&self.memory(addr).unwrap()[..buffer.len()]);
+    }
+
+    fn write(&mut self, addr: impl Into<Address>, buffer: &[u8]) {
+        if buffer.is_empty() {
+            return;
+        }
+
+        self.memory_mut(addr).unwrap()[..buffer.len()].copy_from_slice(buffer);
+    }
+
     fn read8(&self, addr: impl Into<Address>) -> u8 {
         let addr = u32::from(addr.into()) & PHYSICAL_ADDRESS_MASK;
         match self.memory(addr) {
@@ -153,6 +173,8 @@ impl Memory for Mmio {
 }
 
 pub trait Memory {
+    fn read(&self, addr: impl Into<Address>, buffer: &mut [u8]);
+    fn write(&mut self, addr: impl Into<Address>, buffer: &[u8]);
     fn read8(&self, addr: impl Into<Address>) -> u8;
     fn write8(&mut self, addr: impl Into<Address>, value: u8);
     fn read16(&self, addr: impl Into<Address>) -> u16;
@@ -160,33 +182,13 @@ pub trait Memory {
     fn read32(&self, addr: impl Into<Address>) -> u32;
     fn write32(&mut self, addr: impl Into<Address>, value: u32);
 
-    fn read(&self, addr: impl Into<Address>, buffer: &mut [u8]) {
-        let addr = addr.into();
-        for (offset, byte) in buffer.iter_mut().enumerate() {
-            *byte = self.read8(addr.wrapping_add(offset));
-        }
-    }
-
-    fn write(&mut self, addr: impl Into<Address>, buffer: &[u8]) {
-        let addr = addr.into();
-        for (offset, byte) in buffer.iter().copied().enumerate() {
-            self.write8(addr.wrapping_add(offset), byte);
-        }
-    }
-
     fn fill(&mut self, addr: impl Into<Address>, size: usize, value: u8) {
-        let addr = addr.into();
-        for offset in 0..size {
-            self.write8(addr.wrapping_add(offset), value);
-        }
+        self.write(addr.into(), &vec![value; size]);
     }
 
     fn copy(&mut self, dst: impl Into<Address>, src: impl Into<Address>, size: usize) {
-        let dst = dst.into();
-        let src = src.into();
-        for offset in 0..size {
-            let byte = self.read8(src.wrapping_add(offset));
-            self.write8(dst.wrapping_add(offset), byte);
-        }
+        let mut buffer = vec![0; size];
+        self.read(src.into(), &mut buffer);
+        self.write(dst.into(), &buffer);
     }
 }

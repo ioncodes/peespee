@@ -5,6 +5,7 @@ pub fn normalize(primitive: Primitive, vertices: &[Vertex]) -> Vec<Vertex> {
         Primitive::Triangles => vertices.to_vec(),
         Primitive::Rectangles => rectangles_to_triangles(vertices),
         Primitive::TriangleStrip => triangle_strip_to_triangles(vertices),
+        Primitive::TriangleFan => triangle_fan_to_triangles(vertices),
         _ => {
             tracing::error!("unsupported primitive {primitive:?}");
             Vec::new()
@@ -24,6 +25,16 @@ fn triangle_strip_to_triangles(vertices: &[Vertex]) -> Vec<Vertex> {
             triangles.push(vertices[i]);
             triangles.push(vertices[i + 2]);
         }
+    }
+    triangles
+}
+
+fn triangle_fan_to_triangles(vertices: &[Vertex]) -> Vec<Vertex> {
+    let mut triangles = Vec::with_capacity(vertices.len().saturating_sub(2) * 3);
+    for i in 1..vertices.len().saturating_sub(1) {
+        triangles.push(vertices[0]);
+        triangles.push(vertices[i]);
+        triangles.push(vertices[i + 1]);
     }
     triangles
 }

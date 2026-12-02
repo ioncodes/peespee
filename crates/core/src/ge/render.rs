@@ -41,6 +41,22 @@ pub struct TextureState {
     pub func: TextureFunction,
 }
 
+impl TextureState {
+    pub fn size(&self) -> usize {
+        let width = self.width as usize;
+        let height = self.height as usize;
+        let stride = self.stride as usize;
+        let bits_per_texel = self.format.bits_per_texel();
+
+        match self.mode {
+            TextureStorageMode::Normal => {
+                (((height - 1) * stride + width) * bits_per_texel).div_ceil(8)
+            }
+            TextureStorageMode::Fast => height.div_ceil(8) * 8 * stride * bits_per_texel / 8,
+        }
+    }
+}
+
 pub struct ClutState {
     pub data: Vec<u8>,
     pub format: ColorFormat,
