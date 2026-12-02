@@ -40,4 +40,5 @@ pub(crate) enum Event {
     Vblank,
     AudioBlock,
     WakeThread(Handle),
+    AsyncIo(u32),
 }

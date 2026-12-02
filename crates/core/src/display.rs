@@ -9,6 +9,7 @@ pub const FRAME_DURATION: Duration = Duration::from_nanos(1_001_000_000 / 60);
 
 pub struct Display {
     pub(crate) framebuffer: DisplayFramebuffer,
+    pub(crate) vcount: u32,
 }
 
 impl Display {
@@ -18,6 +19,7 @@ impl Display {
                 address: Address(0x0400_0000),
                 stride: 512,
             },
+            vcount: 0,
         }
     }
 }

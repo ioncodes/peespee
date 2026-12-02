@@ -71,9 +71,19 @@ impl ThreadManager {
     }
 
     pub(crate) fn wake_thread(&mut self, handle: Handle, wait_type: WaitType) {
-        let thread = &mut self[handle];
-        assert!(thread.state == ThreadState::Waiting(wait_type));
-        thread.state = ThreadState::Ready;
+        if let Some(thread) = self.threads.get_mut(&handle)
+            && thread.state == ThreadState::Waiting(wait_type)
+        {
+            thread.state = ThreadState::Ready;
+        }
+    }
+
+    pub(crate) fn lookup_thread(&self, handle: Handle) -> Option<&Thread> {
+        self.threads.get(&handle)
+    }
+
+    pub(crate) fn lookup_thread_mut(&mut self, handle: Handle) -> Option<&mut Thread> {
+        self.threads.get_mut(&handle)
     }
 
     pub(crate) fn reschedule(&mut self, cpu: &mut Cpu) {
@@ -115,6 +125,10 @@ impl ThreadManager {
         self.current.map(|handle| &self[handle])
     }
 
+    pub(crate) fn current_mut(&mut self) -> Option<&mut Thread> {
+        self.current.map(move |handle| &mut self[handle])
+    }
+
     pub(crate) fn has_active_threads(&self) -> bool {
         self.threads
             .values()
@@ -147,6 +161,7 @@ pub struct Thread {
     pub stack_size: u32,
     pub exit_status: i32,
     pub clear_stack: bool, // relevant when deleting!!
+    pub wakeup_count: u32,
 }
 
 impl Thread {
@@ -179,6 +194,7 @@ impl Thread {
             stack_size,
             exit_status: 0,
             clear_stack,
+            wakeup_count: 0,
         }
     }
 
@@ -224,8 +240,9 @@ pub enum ThreadState {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum WaitType {
     SleepCallback,
+    Sleep,
     Vblank,
     ControllerSample,
     Audio(usize),
-    Delay,
+    Delay(u64),
 }

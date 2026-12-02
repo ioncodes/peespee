@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::io::{Cursor, ErrorKind, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
+use crate::Address;
 use crate::format::Iso;
 use crate::format::iso::IsoSlice;
 use crate::kernel::hle::io::{SCE_ERROR_ERRNO_ENOENT, SCE_KERNEL_ERROR_BADF};
@@ -17,6 +18,7 @@ pub struct Vfs {
     cwd: String,
     fds: HashMap<u32, OpenFile>,
     next_fd: u32,
+    async_state: HashMap<u32, AsyncRequest>,
 }
 
 impl Vfs {
@@ -26,6 +28,7 @@ impl Vfs {
             cwd: String::new(),
             fds: HashMap::new(),
             next_fd: 3,
+            async_state: HashMap::new(),
         }
     }
 
@@ -114,6 +117,39 @@ impl Vfs {
             file.seek(offset, whence)
         } else {
             SCE_KERNEL_ERROR_BADF as u64
+        }
+    }
+
+    pub fn fd_exists(&self, fd: u32) -> bool {
+        self.fds.contains_key(&fd)
+    }
+
+    pub fn begin_async(&mut self, fd: u32, operation: AsyncOperation) {
+        self.async_state.insert(
+            fd,
+            AsyncRequest {
+                operation,
+                result: 0,
+                running: true,
+            },
+        );
+    }
+
+    pub fn finish_async(&mut self, fd: u32, result: i64) {
+        if let Some(async_request) = self.async_state.get_mut(&fd) {
+            async_request.result = result;
+            async_request.running = false;
+        }
+    }
+
+    pub fn async_request(&self, fd: u32) -> Option<&AsyncRequest> {
+        self.async_state.get(&fd)
+    }
+
+    pub fn collect_async(&mut self, fd: u32) {
+        let request = self.async_state.remove(&fd).unwrap();
+        if matches!(request.operation, AsyncOperation::Close) {
+            self.fds.remove(&fd);
         }
     }
 
@@ -318,4 +354,18 @@ pub struct FileStatus {
     pub directory: bool,
     pub size: u64,
     pub sector: u32,
+}
+
+pub struct AsyncRequest {
+    pub operation: AsyncOperation,
+    pub result: i64,
+    pub running: bool,
+}
+
+pub enum AsyncOperation {
+    Open,
+    Read { data: Address, size: u32 },
+    Write { data: Address, size: u32 },
+    Seek { offset: i64, whence: u32 },
+    Close,
 }

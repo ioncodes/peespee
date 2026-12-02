@@ -146,6 +146,10 @@ impl WgpuRenderer {
     }
 
     fn texture(&mut self, memory: &Mmio, texture: &TextureState) -> wgpu::TextureView {
+        if self.framebuffers.contains_key(&texture.address) {
+            return self.framebuffers.get(&texture.address).unwrap().clone();
+        }
+
         self.texture_cache
             .entry(TextureKey::from_state(texture))
             .or_insert_with(|| {

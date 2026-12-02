@@ -7,6 +7,7 @@ use crate::display::FRAME_DURATION;
 use crate::format::Executable;
 use crate::ge::render::Renderer;
 use crate::input::{Button, Controller};
+use crate::kernel::hle::io;
 use crate::kernel::{
     self, INTERRUPT_RETURN_STUB, INTERRUPT_RETURN_SYSCALL, Kernel, MODULE_RETURN_STUB,
     MODULE_RETURN_SYSCALL, SYSCALL, WaitType,
@@ -85,6 +86,7 @@ impl Psp {
                         self.scheduler
                             .schedule(cycle + CYCLES_PER_FRAME, Event::Vblank);
                         vblank = true;
+                        self.display.vcount += 1;
                     }
                     Event::AudioBlock => {
                         self.audio.mix_block(audio);
@@ -94,9 +96,11 @@ impl Psp {
                         self.scheduler
                             .schedule(cycle + CYCLES_PER_AUDIO_BLOCK, Event::AudioBlock);
                     }
-                    Event::WakeThread(thread) => {
-                        self.kernel.threads.wake_thread(thread, WaitType::Delay)
-                    }
+                    Event::WakeThread(thread) => self
+                        .kernel
+                        .threads
+                        .wake_thread(thread, WaitType::Delay(cycle)),
+                    Event::AsyncIo(fd) => io::complete_async(self, fd),
                 }
             }
             self.kernel.reschedule(&mut self.cpu);

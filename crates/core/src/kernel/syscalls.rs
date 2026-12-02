@@ -33,13 +33,18 @@ pub(crate) fn dispatch(psp: &mut Psp, code: u32) {
         SCE_KERNEL_START_THREAD => threading::start_thread.invoke(psp),
         SCE_KERNEL_EXIT_DELETE_THREAD => threading::exit_delete_thread.invoke(psp),
         SCE_KERNEL_EXIT_THREAD => threading::exit_thread.invoke(psp),
-        SCE_KERNEL_SLEEP_THREAD_CB => threading::kernel_sleep_thread_callback.invoke(psp),
+        SCE_KERNEL_SLEEP_THREAD_CB => threading::sleep_thread_callback.invoke(psp),
         SCE_KERNEL_DELAY_THREAD => threading::delay_thread.invoke(psp),
         SCE_KERNEL_DELAY_THREAD_CB => threading::delay_thread_callback.invoke(psp),
         SCE_KERNEL_GET_THREAD_ID => threading::get_thread_id.invoke(psp),
         SCE_KERNEL_REFER_THREAD_STATUS => threading::refer_thread_status.invoke(psp),
         SCE_KERNEL_GET_THREAD_EXIT_STATUS => threading::get_thread_exit_status.invoke(psp),
         SCE_KERNEL_DELETE_THREAD => threading::delete_thread.invoke(psp),
+        SCE_KERNEL_SLEEP_THREAD => threading::sleep_thread.invoke(psp),
+        SCE_KERNEL_WAKEUP_THREAD => threading::wake_thread.invoke(psp),
+        SCE_KERNEL_CANCEL_WAKEUP_THREAD => threading::cancel_wake_thread.invoke(psp),
+        SCE_KERNEL_TERMINATE_THREAD => threading::terminate_thread.invoke(psp),
+        SCE_KERNEL_TERMINATE_DELETE_THREAD => threading::terminate_delete_thread.invoke(psp),
 
         // callbacks
         SCE_KERNEL_CREATE_CALLBACK => callbacks::create_callback.invoke(psp),
@@ -76,7 +81,14 @@ pub(crate) fn dispatch(psp: &mut Psp, code: u32) {
         SCE_IO_CHDIR => io::change_directory.invoke(psp),
         SCE_IO_LSEEK => io::seek64.invoke(psp),
         SCE_IO_LSEEK32 => io::seek32.invoke(psp),
+        SCE_IO_LSEEK_ASYNC => io::seek64_async.invoke(psp),
+        SCE_IO_LSEEK32_ASYNC => io::seek32_async.invoke(psp),
         SCE_IO_GETSTAT => io::get_status.invoke(psp),
+        SCE_IO_OPEN_ASYNC => io::open_async.invoke(psp),
+        SCE_IO_CLOSE_ASYNC => io::close_async.invoke(psp),
+        SCE_IO_WRITE_ASYNC => io::write_async.invoke(psp),
+        SCE_IO_READ_ASYNC => io::read_async.invoke(psp),
+        SCE_IO_POLL_ASYNC => io::poll_async.invoke(psp),
 
         // ge
         SCE_GE_EDRAM_GET_ADDR => ge::get_edram_addr.invoke(psp),
@@ -88,6 +100,8 @@ pub(crate) fn dispatch(psp: &mut Psp, code: u32) {
         SCE_DISPLAY_SET_MODE => display::set_display_mode.invoke(psp),
         SCE_DISPLAY_SET_FRAME_BUF => display::set_frame_buffer.invoke(psp),
         SCE_DISPLAY_WAIT_VBLANK_START => display::wait_for_vblank.invoke(psp),
+        SCE_DISPLAY_WAIT_VBLANK_START_CB => display::wait_for_vblank_callback.invoke(psp),
+        SCE_DISPLAY_GET_VCOUNT => display::get_vcount.invoke(psp),
 
         // util
         SCE_UTILITY_GET_SYSTEM_PARAM_INT => util::get_system_parameter.invoke(psp),
@@ -107,6 +121,7 @@ pub(crate) fn dispatch(psp: &mut Psp, code: u32) {
         // umd
         SCE_UMD_ACTIVATE => umd::activate.invoke(psp),
         SCE_UMD_GET_DRIVE_STAT => umd::drive_status.invoke(psp),
+        SCE_UMD_CHECK_MEDIUM => umd::check_medium.invoke(psp),
 
         // dmac
         SCE_DMAC_MEMCPY => dma::memcpy.invoke(psp),

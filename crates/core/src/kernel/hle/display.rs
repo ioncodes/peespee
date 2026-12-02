@@ -24,3 +24,11 @@ pub fn wait_for_vblank(psp: &mut Psp) -> u32 {
     psp.kernel.threads.wait_current(WaitType::Vblank);
     0
 }
+
+pub fn wait_for_vblank_callback(psp: &mut Psp) -> u32 {
+    self::wait_for_vblank(psp)
+}
+
+pub fn get_vcount(psp: &mut Psp) -> u32 {
+    psp.display.vcount
+}

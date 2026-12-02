@@ -1,5 +1,5 @@
 mod handle;
-mod hle;
+pub(crate) mod hle;
 mod memory;
 mod nids;
 mod syscalls;
