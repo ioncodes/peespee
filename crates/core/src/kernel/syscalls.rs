@@ -55,6 +55,14 @@ pub(crate) fn dispatch(psp: &mut Psp, code: u32) {
         SCE_KERNEL_FREE_PARTITION_MEMORY => alloc::free_partition_memory.invoke(psp),
         SCE_KERNEL_GET_BLOCK_HEAD_ADDR => alloc::get_block_address.invoke(psp),
         SCE_KERNEL_MAX_FREE_MEM_SIZE => alloc::max_free_partition_memory.invoke(psp),
+        SCE_KERNEL_CREATE_VPL => alloc::create_vpl.invoke(psp),
+        SCE_KERNEL_ALLOCATE_VPL => alloc::allocate_vpl.invoke(psp),
+        SCE_KERNEL_TRY_ALLOCATE_VPL => alloc::try_allocate_vpl.invoke(psp),
+        SCE_KERNEL_FREE_VPL => alloc::free_vpl.invoke(psp),
+        SCE_KERNEL_CREATE_FPL => alloc::create_fpl.invoke(psp),
+        SCE_KERNEL_ALLOCATE_FPL => alloc::allocate_fpl.invoke(psp),
+        SCE_KERNEL_TRY_ALLOCATE_FPL => alloc::try_allocate_fpl.invoke(psp),
+        SCE_KERNEL_FREE_FPL => alloc::free_fpl.invoke(psp),
 
         // mutex
         SCE_KERNEL_CREATE_LW_MUTEX => sync::create_user_mutex.invoke(psp),
@@ -89,6 +97,8 @@ pub(crate) fn dispatch(psp: &mut Psp, code: u32) {
         SCE_IO_WRITE_ASYNC => io::write_async.invoke(psp),
         SCE_IO_READ_ASYNC => io::read_async.invoke(psp),
         SCE_IO_POLL_ASYNC => io::poll_async.invoke(psp),
+        SCE_IO_WAIT_ASYNC => io::wait_async.invoke(psp),
+        SCE_IO_WAIT_ASYNC_CB => io::wait_async_callback.invoke(psp),
 
         // ge
         SCE_GE_EDRAM_GET_ADDR => ge::get_edram_addr.invoke(psp),
@@ -121,6 +131,8 @@ pub(crate) fn dispatch(psp: &mut Psp, code: u32) {
         // umd
         SCE_UMD_ACTIVATE => umd::activate.invoke(psp),
         SCE_UMD_GET_DRIVE_STAT => umd::drive_status.invoke(psp),
+        SCE_UMD_WAIT_DRIVE_STAT => umd::wait_drive_status.invoke(psp),
+        SCE_UMD_WAIT_DRIVE_STAT_CB => umd::wait_drive_status_callback.invoke(psp),
         SCE_UMD_CHECK_MEDIUM => umd::check_medium.invoke(psp),
 
         // dmac

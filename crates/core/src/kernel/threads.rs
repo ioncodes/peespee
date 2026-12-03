@@ -245,4 +245,5 @@ pub enum WaitType {
     ControllerSample,
     Audio(usize),
     Delay(u64),
+    AsyncIo(u32),
 }

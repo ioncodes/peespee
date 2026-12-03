@@ -131,6 +131,7 @@ impl Vfs {
                 operation,
                 result: 0,
                 running: true,
+                address: None,
             },
         );
     }
@@ -144,6 +145,10 @@ impl Vfs {
 
     pub fn async_request(&self, fd: u32) -> Option<&AsyncRequest> {
         self.async_state.get(&fd)
+    }
+
+    pub fn async_request_mut(&mut self, fd: u32) -> Option<&mut AsyncRequest> {
+        self.async_state.get_mut(&fd)
     }
 
     pub fn collect_async(&mut self, fd: u32) {
@@ -360,6 +365,7 @@ pub struct AsyncRequest {
     pub operation: AsyncOperation,
     pub result: i64,
     pub running: bool,
+    pub address: Option<Address>,
 }
 
 pub enum AsyncOperation {

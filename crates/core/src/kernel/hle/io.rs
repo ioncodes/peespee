@@ -1,3 +1,4 @@
+use crate::kernel::WaitType;
 use crate::kernel::vfs::AsyncOperation;
 use crate::{Address, Memory, Psp};
 
@@ -183,11 +184,36 @@ pub fn poll_async(psp: &mut Psp, fd: u32, addr: Address) -> u32 {
     0
 }
 
+pub fn wait_async(psp: &mut Psp, fd: u32, addr: Address) -> u32 {
+    if !psp.kernel.vfs.fd_exists(fd) {
+        return SCE_KERNEL_ERROR_BADF;
+    }
+
+    let Some(async_request) = psp.kernel.vfs.async_request_mut(fd) else {
+        return SCE_KERNEL_ERROR_NOASYNC;
+    };
+
+    if async_request.running {
+        async_request.address = Some(addr);
+        psp.kernel.threads.wait_current(WaitType::AsyncIo(fd));
+    } else {
+        psp.mmio.write(addr, &async_request.result.to_le_bytes());
+        psp.kernel.vfs.collect_async(fd);
+    }
+
+    0
+}
+
+pub fn wait_async_callback(psp: &mut Psp, fd: u32, addr: Address) -> u32 {
+    self::wait_async(psp, fd, addr)
+}
+
 pub(crate) fn complete_async(psp: &mut Psp, fd: u32) {
     let Some(async_request) = psp.kernel.vfs.async_request(fd) else {
         tracing::error!(fd, "no async request found for completion");
         return;
     };
+    let address = async_request.address;
 
     let result = match async_request.operation {
         AsyncOperation::Open => fd as i64,
@@ -197,6 +223,12 @@ pub(crate) fn complete_async(psp: &mut Psp, fd: u32) {
         AsyncOperation::Close => 0,
     };
     psp.kernel.vfs.finish_async(fd, result);
+
+    if let Some(address) = address {
+        psp.mmio.write(address, &result.to_le_bytes());
+        psp.kernel.vfs.collect_async(fd);
+        psp.kernel.threads.wake(WaitType::AsyncIo(fd));
+    }
 }
 
 #[repr(C)]

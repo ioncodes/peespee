@@ -1,3 +1,5 @@
+mod vfpu;
+
 use super::decoder::{
     ArithKind, BitfieldKind, BranchKind, DebugKind, FpuKind, Instruction, LoadStoreKind, LogicKind,
     MuldivKind, Ops, ShiftKind, SystemKind, VfpuAluKind, VfpuMiscKind,
@@ -482,11 +484,11 @@ impl<M: crate::Memory> Ops for Interpreter<'_, M> {
     }
 
     fn vfpu_alu(&mut self, op: VfpuAluKind, instr: Instruction) {
-        todo!("{op:?} ({:08x})", instr.0)
+        self.execute_vfpu_alu(op, instr)
     }
 
     fn vfpu_misc(&mut self, op: VfpuMiscKind, instr: Instruction) {
-        todo!("{op:?} ({:08x})", instr.0)
+        self.execute_vfpu_misc(op, instr)
     }
 
     fn on_invalid(&mut self, instr: Instruction) {

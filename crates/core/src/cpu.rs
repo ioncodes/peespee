@@ -1,6 +1,7 @@
 pub mod decoder;
 mod fpu;
 mod interpreter;
+mod vfpu;
 
 use std::fmt;
 use std::time::Duration;
@@ -42,6 +43,7 @@ pub struct Cpu {
     interrupt_enable: bool,
 
     fpu: fpu::Fpu,
+    vfpu: vfpu::Vfpu,
 
     pub(crate) next_pc: u32,
 }
@@ -57,6 +59,7 @@ impl Cpu {
             ll_bit: false,
             interrupt_enable: false,
             fpu: fpu::Fpu::new(),
+            vfpu: vfpu::Vfpu::new(),
             next_pc: pc.wrapping_add(4),
         }
     }
