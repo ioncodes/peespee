@@ -29,7 +29,7 @@ struct Uniforms {
 var tex: texture_2d<f32>;
 @group(0) @binding(1)
 var tex_sampler: sampler;
-@group(0) @binding(2)
+@group(1) @binding(0)
 var<uniform> uniforms: Uniforms;
 
 @vertex

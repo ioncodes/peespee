@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-bytemuck = "1.25.2"
+bytemuck = { version = "1.25.2", features = ["derive"] }
 psp-core = { path = "../../core" }
 rustc-hash = "2.1.3"
 tracing = "0.1.44"

@@ -7,8 +7,9 @@ fn main() {
     tracing_subscriber::fmt()
         .without_time()
         .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("psp_core=debug,wgpu_renderer=debug")),
+            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
+                tracing_subscriber::EnvFilter::new("psp_core=debug,wgpu_renderer=debug")
+            }),
         )
         .with_writer(std::io::stderr)
         .init();

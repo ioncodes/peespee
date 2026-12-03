@@ -1,8 +1,85 @@
 use psp_core::ge::render::{ColorFormat, TexturePixelFormat, TextureState, TextureStorageMode};
 use psp_core::{Address, Memory, Mmio};
+use rustc_hash::FxHashMap;
+use wgpu::util::DeviceExt;
+
+pub(crate) const TEXTURE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+
+pub(crate) struct Textures {
+    cache: FxHashMap<TextureKey, wgpu::TextureView>,
+    pub(crate) dummy: wgpu::TextureView,
+}
+
+impl Textures {
+    pub(crate) fn new(device: &wgpu::Device) -> Self {
+        let dummy = device
+            .create_texture(&texture_descriptor(
+                "dummy",
+                1,
+                1,
+                wgpu::TextureUsages::TEXTURE_BINDING,
+            ))
+            .create_view(&wgpu::TextureViewDescriptor::default());
+
+        Self {
+            cache: FxHashMap::default(),
+            dummy,
+        }
+    }
+
+    pub(crate) fn view(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        memory: &Mmio,
+        texture: &TextureState,
+    ) -> wgpu::TextureView {
+        self.cache
+            .entry(TextureKey::from_state(texture, memory))
+            .or_insert_with(|| {
+                let pixels = decode_texture(memory, texture);
+                device
+                    .create_texture_with_data(
+                        queue,
+                        &texture_descriptor(
+                            "texture",
+                            texture.width,
+                            texture.height,
+                            wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                        ),
+                        wgpu::util::TextureDataOrder::LayerMajor,
+                        bytemuck::cast_slice(&pixels),
+                    )
+                    .create_view(&wgpu::TextureViewDescriptor::default())
+            })
+            .clone()
+    }
+}
+
+pub(crate) fn texture_descriptor(
+    label: &str,
+    width: u32,
+    height: u32,
+    usage: wgpu::TextureUsages,
+) -> wgpu::TextureDescriptor<'_> {
+    wgpu::TextureDescriptor {
+        label: Some(label),
+        size: wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: TEXTURE_FORMAT,
+        usage,
+        view_formats: &[],
+    }
+}
 
 #[derive(PartialEq, Eq, Hash)]
-pub(crate) struct TextureKey {
+struct TextureKey {
     address: Address,
     width: u32,
     height: u32,
@@ -14,7 +91,7 @@ pub(crate) struct TextureKey {
 }
 
 impl TextureKey {
-    pub(crate) fn from_state(texture: &TextureState, memory: &Mmio) -> Self {
+    fn from_state(texture: &TextureState, memory: &Mmio) -> Self {
         Self {
             address: texture.address,
             width: texture.width,
@@ -36,7 +113,7 @@ impl TextureKey {
     }
 }
 
-pub(crate) fn decode_texture(memory: &Mmio, texture: &TextureState) -> Vec<[u8; 4]> {
+fn decode_texture(memory: &Mmio, texture: &TextureState) -> Vec<[u8; 4]> {
     let mut buffer = vec![0; texture.size()];
     memory.read(texture.address, &mut buffer);
 
