@@ -4,6 +4,7 @@ const MATRIX_SIZE: usize = 4;
 const VFPU_CC: usize = 3;
 const CC_ANY: u32 = 1 << 4;
 const CC_ALL: u32 = 1 << 5;
+const CC_SELECT_PER_ELEMENT: u8 = 6;
 
 #[derive(Clone)]
 pub struct Vfpu {
@@ -17,10 +18,6 @@ impl Vfpu {
             registers: [[[0.0; MATRIX_SIZE]; MATRIX_SIZE]; MATRIX_COUNT],
             cr: [0; 14],
         }
-    }
-
-    pub(super) fn reg_cc(&self) -> u32 {
-        self.cr[VFPU_CC]
     }
 
     pub(super) fn compare<const N: usize>(
@@ -47,6 +44,32 @@ impl Vfpu {
         }
 
         self.cr[VFPU_CC] = cc;
+    }
+
+    pub(super) fn conditional_move<const N: usize>(
+        &mut self,
+        vd: Register,
+        vs: Register,
+        select: u8,
+        expected: bool,
+    ) {
+        let cc = self.cr[VFPU_CC];
+        let matches = |bit: usize| (cc >> bit & 1 != 0) == expected;
+
+        match select {
+            CC_SELECT_PER_ELEMENT => {
+                let s = self.read_vector::<N>(vs);
+                let mut d = self.read_vector::<N>(vd);
+                for index in (0..N).filter(|&index| matches(index)) {
+                    d.0[index] = s.0[index];
+                }
+                self.write_vector(vd, d);
+            }
+            bit if bit < CC_SELECT_PER_ELEMENT && matches(bit as usize) => {
+                self.write_vector(vd, self.read_vector::<N>(vs));
+            }
+            _ => {}
+        }
     }
 
     pub(super) fn read_vector<const N: usize>(&self, register: Register) -> Vector<N> {
@@ -158,6 +181,28 @@ impl<const N: usize> Matrix<N> {
         }
         Self(vectors)
     };
+
+    pub fn transform(&self, vector: Vector<N>) -> Vector<N> {
+        let mut result = Vector::<N>::ZERO;
+        for i in 0..N {
+            for j in 0..N {
+                result.0[i] += self.0[i][j] * vector.0[j];
+            }
+        }
+        result
+    }
+
+    pub fn mul(self, other: Self) -> Self {
+        Self(std::array::from_fn(|i| {
+            std::array::from_fn(|j| {
+                let mut sum = 0.0;
+                for k in 0..N {
+                    sum += self.0[i][k] * other.0[k][j];
+                }
+                sum
+            })
+        }))
+    }
 }
 
 #[chapa::bitfield(u8, order = lsb0)]

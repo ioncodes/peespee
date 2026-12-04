@@ -70,6 +70,18 @@ impl ThreadManager {
         woken
     }
 
+    pub(crate) fn wake_one(&mut self, wait_type: WaitType) -> bool {
+        let Some(thread) = self
+            .threads
+            .values_mut()
+            .find(|thread| thread.state == ThreadState::Waiting(wait_type))
+        else {
+            return false;
+        };
+        thread.state = ThreadState::Ready;
+        true
+    }
+
     pub(crate) fn wake_thread(&mut self, handle: Handle, wait_type: WaitType) {
         if let Some(thread) = self.threads.get_mut(&handle)
             && thread.state == ThreadState::Waiting(wait_type)
@@ -246,4 +258,5 @@ pub enum WaitType {
     Audio(usize),
     Delay(u64),
     AsyncIo(u32),
+    Semaphore(Handle),
 }

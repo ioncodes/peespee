@@ -34,6 +34,22 @@ impl<M: crate::Memory> Interpreter<'_, M> {
             VfpuAluKind::VoneS => vfpu.write_vector(vd, Vector::<1>::ONE),
             VfpuAluKind::VzeroS => vfpu.write_vector(vd, Vector::<1>::ZERO),
 
+            VfpuAluKind::VmmulP => {
+                let vt = vfpu.read_matrix::<2>(vt);
+                let vs = vfpu.read_matrix::<2>(vs);
+                vfpu.write_matrix(vd, vs.mul(vt));
+            }
+            VfpuAluKind::VmmulT => {
+                let vt = vfpu.read_matrix::<3>(vt);
+                let vs = vfpu.read_matrix::<3>(vs);
+                vfpu.write_matrix(vd, vs.mul(vt));
+            }
+            VfpuAluKind::VmmulQ => {
+                let vt = vfpu.read_matrix::<4>(vt);
+                let vs = vfpu.read_matrix::<4>(vs);
+                vfpu.write_matrix(vd, vs.mul(vt));
+            }
+
             VfpuAluKind::VmulS => {
                 let s = vfpu.read_vector::<1>(vs);
                 let t = vfpu.read_vector(vt);
@@ -130,63 +146,39 @@ impl<M: crate::Memory> Interpreter<'_, M> {
                 vfpu.write_vector(vd, s.sqrt_reciprocal())
             }
 
-            VfpuAluKind::VcmovtS => {
-                let s = vfpu.read_vector::<1>(vs);
-                if vfpu.reg_cc() as u8 & instr.imm() != 0 {
-                    vfpu.write_vector(vd, s);
-                }
+            VfpuAluKind::VcmovtS => vfpu.conditional_move::<1>(vd, vs, instr.cc(), true),
+            VfpuAluKind::VcmovtP => vfpu.conditional_move::<2>(vd, vs, instr.cc(), true),
+            VfpuAluKind::VcmovtT => vfpu.conditional_move::<3>(vd, vs, instr.cc(), true),
+            VfpuAluKind::VcmovtQ => vfpu.conditional_move::<4>(vd, vs, instr.cc(), true),
+
+            VfpuAluKind::VcmovfS => vfpu.conditional_move::<1>(vd, vs, instr.cc(), false),
+            VfpuAluKind::VcmovfP => vfpu.conditional_move::<2>(vd, vs, instr.cc(), false),
+            VfpuAluKind::VcmovfT => vfpu.conditional_move::<3>(vd, vs, instr.cc(), false),
+            VfpuAluKind::VcmovfQ => vfpu.conditional_move::<4>(vd, vs, instr.cc(), false),
+
+            VfpuAluKind::Vtfm2P => {
+                let vt = vfpu.read_vector::<2>(vt);
+                let vs = vfpu.read_matrix::<2>(vs);
+                vfpu.write_vector(vd, vs.transform(vt));
             }
-            VfpuAluKind::VcmovtP => {
-                let s = vfpu.read_vector::<2>(vs);
-                if vfpu.reg_cc() as u8 & instr.imm() != 0 {
-                    vfpu.write_vector(vd, s);
-                }
+            VfpuAluKind::Vtfm3T => {
+                let vt = vfpu.read_vector::<3>(vt);
+                let vs = vfpu.read_matrix::<3>(vs);
+                vfpu.write_vector(vd, vs.transform(vt));
             }
-            VfpuAluKind::VcmovtT => {
-                let s = vfpu.read_vector::<3>(vs);
-                if vfpu.reg_cc() as u8 & instr.imm() != 0 {
-                    vfpu.write_vector(vd, s);
-                }
-            }
-            VfpuAluKind::VcmovtQ => {
-                let s = vfpu.read_vector::<4>(vs);
-                if vfpu.reg_cc() as u8 & instr.imm() != 0 {
-                    vfpu.write_vector(vd, s);
-                }
+            VfpuAluKind::Vtfm4Q => {
+                let vt = vfpu.read_vector::<4>(vt);
+                let vs = vfpu.read_matrix::<4>(vs);
+                vfpu.write_vector(vd, vs.transform(vt));
             }
 
-            VfpuAluKind::VcmovfS => {
-                let s = vfpu.read_vector::<1>(vs);
-                if vfpu.reg_cc() as u8 & instr.imm() == 0 {
-                    vfpu.write_vector(vd, s);
-                }
-            }
-            VfpuAluKind::VcmovfP => {
-                let s = vfpu.read_vector::<2>(vs);
-                if vfpu.reg_cc() as u8 & instr.imm() == 0 {
-                    vfpu.write_vector(vd, s);
-                }
-            }
-            VfpuAluKind::VcmovfT => {
-                let s = vfpu.read_vector::<3>(vs);
-                if vfpu.reg_cc() as u8 & instr.imm() == 0 {
-                    vfpu.write_vector(vd, s);
-                }
-            }
-            VfpuAluKind::VcmovfQ => {
-                let s = vfpu.read_vector::<4>(vs);
-                if vfpu.reg_cc() as u8 & instr.imm() == 0 {
-                    vfpu.write_vector(vd, s);
-                }
-            }
-
-            _ => todo!("{op:?} ({:08x})", instr.0),
+            _ => tracing::error!("{op:?} ({:08x})", instr.0),
         }
     }
 
     pub(super) fn execute_vfpu_misc(&mut self, op: VfpuMiscKind, instr: Instruction) {
         match op {
-            VfpuMiscKind::SvQ => {
+            VfpuMiscKind::SvQ | VfpuMiscKind::SvlQ | VfpuMiscKind::SvrQ => {
                 let vector: Vector<4> = self.cpu.vfpu.read_vector(Register::from(instr.vt_q()));
                 let addr = self
                     .cpu
@@ -194,7 +186,7 @@ impl<M: crate::Memory> Interpreter<'_, M> {
                     .wrapping_add_signed(instr.vdisp());
                 self.mmio.write(addr, vector.as_bytes());
             }
-            VfpuMiscKind::LvQ => {
+            VfpuMiscKind::LvQ | VfpuMiscKind::LvlQ | VfpuMiscKind::LvrQ => {
                 let addr = self
                     .cpu
                     .gpr(instr.base())
@@ -208,7 +200,7 @@ impl<M: crate::Memory> Interpreter<'_, M> {
                     .vfpu
                     .write_vector(Register::from(instr.vt_q()), vector);
             }
-            _ => todo!("{op:?} ({:08x})", instr.0),
+            _ => tracing::error!("{op:?} ({:08x})", instr.0),
         }
     }
 }

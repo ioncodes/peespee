@@ -2,6 +2,7 @@ mod handle;
 pub(crate) mod hle;
 mod memory;
 mod nids;
+mod sema;
 mod syscalls;
 mod threads;
 mod vfs;
@@ -11,6 +12,7 @@ use std::path::Path;
 
 pub(crate) use handle::Handle;
 use memory::MemoryManager;
+use sema::Semaphore;
 pub(crate) use syscalls::dispatch;
 pub(crate) use threads::WaitType;
 use threads::{Callback, ROOT_STACK, ROOT_THREAD, ThreadManager};
@@ -18,6 +20,7 @@ use vfs::Vfs;
 
 use crate::cpu::{REG_A0, REG_GP, REG_RA};
 use crate::format::{Iso, Prx};
+use crate::kernel::hle::intr::InterruptSource;
 use crate::{Address, Cpu, Memory};
 
 const ROOT_STACK_SIZE: u32 = 0x4_0000;
@@ -36,9 +39,13 @@ pub(crate) struct Kernel {
     vfs: Vfs,
 
     callbacks: BTreeMap<Handle, Callback>,
+    semaphores: BTreeMap<Handle, Semaphore>,
+
+    interrupts: VecDeque<Interrupt>,
+    sub_interrupts: BTreeMap<InterruptSource, SubInterrupt>,
+
     exit_callback: Option<Handle>,
     ge_callbacks: Vec<GeCallback>,
-    interrupts: VecDeque<Interrupt>,
     interrupted: Option<Cpu>,
     imports: Vec<u32>,
     next_handle: u32,
@@ -56,9 +63,11 @@ impl Kernel {
             memory,
             vfs: Vfs::new(),
             callbacks: BTreeMap::new(),
+            semaphores: BTreeMap::new(),
+            interrupts: VecDeque::new(),
+            sub_interrupts: BTreeMap::new(),
             exit_callback: None,
             ge_callbacks: Vec::new(),
-            interrupts: VecDeque::new(),
             interrupted: None,
             imports: Vec::new(),
             next_handle: ROOT_STACK.0 + 1,
@@ -110,6 +119,7 @@ impl Kernel {
     }
 
     pub(crate) fn start_vblank(&mut self) {
+        self.raise_interrupt(InterruptSource::VblankStart);
         self.threads.wake(WaitType::Vblank);
         self.controller_sampled = !self.threads.wake(WaitType::ControllerSample);
     }
@@ -140,6 +150,41 @@ impl Kernel {
         cpu.set_pc(interrupt.entry.into());
     }
 
+    pub(crate) fn register_interrupt_handler(
+        &mut self,
+        source: InterruptSource,
+        handler: Address,
+        arg: u32,
+    ) {
+        self.sub_interrupts.insert(
+            source,
+            SubInterrupt {
+                handler,
+                arg,
+                enabled: false,
+            },
+        );
+    }
+
+    fn raise_interrupt(&mut self, source: InterruptSource) {
+        if let Some(handler) = self.sub_interrupts.get(&source)
+            && handler.enabled
+        {
+            self.interrupts.push_back(Interrupt {
+                entry: handler.handler,
+                arguments: [source.sub_code(), handler.arg, 0],
+            });
+        }
+    }
+
+    pub(crate) fn enable_interrupt(&mut self, source: InterruptSource) {
+        if let Some(subintr) = self.sub_interrupts.get_mut(&source) {
+            subintr.enabled = true;
+        } else {
+            tracing::error!(?source, "attempted to enable unknown interrupt source");
+        }
+    }
+
     fn allocate_handle(&mut self) -> Handle {
         let handle = Handle(self.next_handle);
         self.next_handle += 1;
@@ -155,4 +200,10 @@ struct GeCallback {
 struct Interrupt {
     entry: Address,
     arguments: [u32; 3],
+}
+
+struct SubInterrupt {
+    handler: Address,
+    arg: u32,
+    enabled: bool,
 }

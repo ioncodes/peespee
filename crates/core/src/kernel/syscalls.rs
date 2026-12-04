@@ -9,7 +9,7 @@ use super::{
 use crate::audio::AudioFormat;
 use crate::cpu::{REG_A0, REG_V0, REG_V1};
 use crate::format::Prx;
-use crate::kernel::hle::{dma, mpeg, umd};
+use crate::kernel::hle::{dma, intr, mpeg, umd};
 use crate::{Address, Cpu, Memory, Psp};
 
 const JR_RA: u32 = 0x03E0_0008;
@@ -71,6 +71,7 @@ pub(crate) fn dispatch(psp: &mut Psp, code: u32) {
         SCE_KERNEL_DELETE_LW_MUTEX => sync::delete_user_mutex.invoke(psp),
         SCE_KERNEL_CREATE_SEMA => sync::create_semaphore.invoke(psp),
         SCE_KERNEL_WAIT_SEMA => sync::wait_semaphore.invoke(psp),
+        SCE_KERNEL_WAIT_SEMA_CB => sync::wait_semaphore_callback.invoke(psp),
         SCE_KERNEL_SIGNAL_SEMA => sync::signal_semaphore.invoke(psp),
 
         // stdio
@@ -122,6 +123,7 @@ pub(crate) fn dispatch(psp: &mut Psp, code: u32) {
         // input
         SCE_CTRL_SET_SAMPLING_CYCLE => input::set_sampling_cycle.invoke(psp),
         SCE_CTRL_READ_BUFFER_POSITIVE => input::read_buffer_positive.invoke(psp),
+        SCE_CTRL_PEEK_BUFFER_POSITIVE => input::peek_buffer_positive.invoke(psp),
 
         // audio
         SCE_AUDIO_CH_RESERVE => audio::reserve_channel.invoke(psp),
@@ -142,6 +144,10 @@ pub(crate) fn dispatch(psp: &mut Psp, code: u32) {
         SCE_MPEG_RINGBUFFER_CONSTRUCT => mpeg::create_ringbuffer.invoke(psp),
         SCE_MPEG_RINGBUFFER_AVAILABLE_SIZE => mpeg::ringbuffer_available_size.invoke(psp),
 
+        // interrupts
+        SCE_KERNEL_REGISTER_SUB_INTR_HANDLER => intr::register_interrupt_handler.invoke(psp),
+        SCE_KERNEL_ENABLE_SUB_INTR => intr::enable_interrupt.invoke(psp),
+
         nid => {
             let name = nids::name(nid).unwrap_or("???");
             tracing::error!("Unimplemented import {nid:08X} [{name}]");
@@ -153,8 +159,9 @@ pub(crate) fn dispatch(psp: &mut Psp, code: u32) {
 }
 
 fn return_from_module(psp: &mut Psp) {
-    // The module entry point returns its status in $v0.
-    psp.kernel.threads.exit_current(psp.cpu.gpr(REG_V0) as i32);
+    // The module entry point returns its status in $v0. Its thread is deleted, which frees the
+    // stack for the threads the module creates later.
+    threading::exit_delete_thread(psp, psp.cpu.gpr(REG_V0) as i32);
     psp.kernel.reschedule(&mut psp.cpu);
 }
 

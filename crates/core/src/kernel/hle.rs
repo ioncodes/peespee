@@ -5,6 +5,7 @@ pub(crate) mod display;
 pub(crate) mod dma;
 pub(crate) mod ge;
 pub(crate) mod input;
+pub(crate) mod intr;
 pub(crate) mod io;
 pub(crate) mod libc;
 pub(crate) mod mpeg;

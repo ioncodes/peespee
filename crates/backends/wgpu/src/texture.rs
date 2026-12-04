@@ -138,7 +138,7 @@ fn decode_texture(memory: &Mmio, texture: &TextureState) -> Vec<[u8; 4]> {
         }
     };
 
-    let texels: Vec<[u8; 4]> = match texture.format {
+    let mut texels: Vec<[u8; 4]> = match texture.format {
         TexturePixelFormat::Color8888 => bytemuck::cast_slice(&unswizzled).to_vec(),
         TexturePixelFormat::Color5551 => decode_color5551(&unswizzled),
         TexturePixelFormat::Color5650 => decode_color5650(&unswizzled),
@@ -167,6 +167,8 @@ fn decode_texture(memory: &Mmio, texture: &TextureState) -> Vec<[u8; 4]> {
         format => unimplemented!("unsupported texture pixel format {format:?}"),
     };
 
+    // a row can be wider than the buffer width, so texels past it are padded
+    texels.resize(texels.len().max((height - 1) * stride + width), [0; 4]);
     (0..height)
         .flat_map(|y| &texels[y * stride..][..width])
         .copied()

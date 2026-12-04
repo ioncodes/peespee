@@ -3,7 +3,9 @@ use std::ffi::CStr;
 use goblin::elf::Elf;
 use goblin::elf::header::ET_EXEC;
 use goblin::elf::program_header::PT_LOAD;
-use goblin::elf::reloc::{R_MIPS_26, R_MIPS_32, R_MIPS_HI16, R_MIPS_LO16, R_MIPS_NONE};
+use goblin::elf::reloc::{
+    R_MIPS_26, R_MIPS_32, R_MIPS_GPREL16, R_MIPS_HI16, R_MIPS_LO16, R_MIPS_NONE,
+};
 use goblin::elf::section_header::SHT_LOPROC;
 use goblin::error::Error;
 
@@ -192,6 +194,7 @@ impl Prx {
                 let target_base = u32::from(base + relocation.target_base);
                 match relocation.kind as u32 {
                     R_MIPS_NONE => {}
+                    R_MIPS_GPREL16 => {}
                     R_MIPS_32 => {
                         let value = memory.read32(address);
                         memory.write32(address, value.wrapping_add(target_base));
