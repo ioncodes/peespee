@@ -172,7 +172,7 @@ impl<M: crate::Memory> Interpreter<'_, M> {
                 vfpu.write_vector(vd, vs.transform(vt));
             }
 
-            _ => tracing::error!("{op:?} ({:08x})", instr.0),
+            _ => todo!("Unhandled VFPU ALU operation: {:?}", op),
         }
     }
 
@@ -200,7 +200,7 @@ impl<M: crate::Memory> Interpreter<'_, M> {
                     .vfpu
                     .write_vector(Register::from(instr.vt_q()), vector);
             }
-            _ => tracing::error!("{op:?} ({:08x})", instr.0),
+            _ => todo!("Unhandled VFPU MISC operation: {:?}", op),
         }
     }
 }

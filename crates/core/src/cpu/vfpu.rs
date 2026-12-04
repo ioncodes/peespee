@@ -186,7 +186,7 @@ impl<const N: usize> Matrix<N> {
         let mut result = Vector::<N>::ZERO;
         for i in 0..N {
             for j in 0..N {
-                result.0[i] += self.0[i][j] * vector.0[j];
+                result.0[i] += self.0[j][i] * vector.0[j];
             }
         }
         result

@@ -19,6 +19,7 @@ impl State {
             || !matches!(
                 vertex_type.tt(),
                 TextureCoordinateType::None
+                    | TextureCoordinateType::Fixed8
                     | TextureCoordinateType::Fixed16
                     | TextureCoordinateType::Float32
             )
@@ -35,12 +36,34 @@ impl State {
             tracing::error!("unsupported vertex type {:?}", vertex_type);
         }
 
+        let su = f32::from_bits(self.registers[Opcode::SetTextureScaleU].su() << 8);
+        let sv = f32::from_bits(self.registers[Opcode::SetTextureScaleV].sv() << 8);
+        let tu = f32::from_bits(self.registers[Opcode::SetTextureOffsetU].tu() << 8);
+        let tv = f32::from_bits(self.registers[Opcode::SetTextureOffsetV].tv() << 8);
+        let width = 1 << self.registers[Opcode::SetTextureSize0].tw();
+        let height = 1 << self.registers[Opcode::SetTextureSize0].th();
+
         let mut vertices = Vec::with_capacity(count as usize);
         for _ in 0..count {
             let mut cursor = VertexCursor::new(memory, self.vertex_address);
 
-            let uv = match vertex_type.tt() {
-                TextureCoordinateType::Fixed16 => [cursor.read16() as f32, cursor.read16() as f32],
+            let mut uv = match vertex_type.tt() {
+                TextureCoordinateType::Fixed8 if vertex_type.tru() == TransformMode::Through => [
+                    cursor.read8() as f32,
+                    cursor.read8() as f32,
+                ],
+                TextureCoordinateType::Fixed8 if vertex_type.tru() == TransformMode::Normal => [
+                    cursor.read8() as f32 / 128.0,
+                    cursor.read8() as f32 / 128.0,
+                ],
+                TextureCoordinateType::Fixed16 if vertex_type.tru() == TransformMode::Through => [
+                    cursor.read16() as f32,
+                    cursor.read16() as f32,
+                ],
+                TextureCoordinateType::Fixed16 if vertex_type.tru() == TransformMode::Normal => [
+                    cursor.read16() as f32 / 32768.0,
+                    cursor.read16() as f32 / 32768.0,
+                ],
                 TextureCoordinateType::Float32 => [
                     f32::from_bits(cursor.read32()),
                     f32::from_bits(cursor.read32()),
@@ -74,6 +97,10 @@ impl State {
 
             if vertex_type.tru() != TransformMode::Through {
                 position = self.transform_vertex(position.into()).into();
+                uv = [
+                    (uv[0] * su + tu) * width as f32,
+                    (uv[1] * sv + tv) * height as f32,
+                ]
             }
 
             self.vertex_address = cursor.finish();
@@ -127,6 +154,13 @@ impl<'a, M: Memory> VertexCursor<'a, M> {
             address,
             max_align: 1,
         }
+    }
+
+    pub fn read8(&mut self) -> u8 {
+        let value = self.memory.read8(self.address);
+        self.address += 1;
+        self.max_align = self.max_align.max(1);
+        value
     }
 
     pub fn read16(&mut self) -> u16 {
