@@ -1,5 +1,7 @@
 use std::ops::{Index, IndexMut};
 
+use glam::Mat4;
+
 use crate::ge::cmd::{BlendFactorA, BlendFactorB, ClearMode, Command, Opcode, TexturePixelFormat};
 use crate::ge::render::{
     AlphaTestState, BlendingState, ClutState, Draw, RenderCommand, RenderState, TextureState,
@@ -12,8 +14,15 @@ const CLUT_BLOCK_SIZE: usize = 32;
 
 pub(super) struct State {
     pub(super) registers: Registers,
+
     pub(super) vertex_address: Address,
+
+    pub(super) world_matrix: MatrixUpload<3>,
+    pub(super) view_matrix: MatrixUpload<3>,
+    pub(super) perspective_matrix: MatrixUpload<4>,
+
     clut: Vec<u8>,
+
     pub(super) render_commands: Vec<RenderCommand>,
 }
 
@@ -21,8 +30,15 @@ impl State {
     pub(super) fn new() -> Self {
         Self {
             registers: Registers([Command::from(0); 256]),
+
             vertex_address: Address::NULL,
+
+            world_matrix: MatrixUpload::new(Mat4::IDENTITY, 0),
+            view_matrix: MatrixUpload::new(Mat4::IDENTITY, 0),
+            perspective_matrix: MatrixUpload::new(Mat4::IDENTITY, 0),
+
             clut: vec![0; CLUT_SIZE],
+
             render_commands: Vec::new(),
         }
     }
@@ -31,10 +47,28 @@ impl State {
         self.registers[cmd.opcode()] = cmd;
 
         match cmd.opcode() {
-            Opcode::TextureFlush => {
-                self.render_commands.push(RenderCommand::FlushTextures);
+            Opcode::SetWorldMatrixNumber => {
+                self.world_matrix.index = cmd.num() as usize;
             }
+            Opcode::SetViewMatrixNumber => {
+                self.view_matrix.index = cmd.num() as usize;
+            }
+            Opcode::SetWorldMatrixData => {
+                self.world_matrix.write(f32::from_bits(cmd.world() << 8));
+            }
+            Opcode::SetViewMatrixData => {
+                self.view_matrix.write(f32::from_bits(cmd.view() << 8));
+            }
+            Opcode::SetPerspectiveMatrixNumber => {
+                self.perspective_matrix.index = cmd.num() as usize;
+            }
+            Opcode::SetPerspectiveMatrixData => {
+                self.perspective_matrix
+                    .write(f32::from_bits(cmd.proj() << 8));
+            }
+
             Opcode::SetVertexData => self.vertex_address = self.relative_address(cmd.vadr()),
+
             Opcode::ClutLoad => {
                 let cbp = self.registers[Opcode::SetClutBufferBasePoint];
                 let cbw = self.registers[Opcode::SetClutBufferBaseAddress];
@@ -42,6 +76,11 @@ impl State {
                 let size = (cmd.np() as usize * CLUT_BLOCK_SIZE).min(self.clut.len());
                 memory.read(address, &mut self.clut[..size]);
             }
+            Opcode::TextureFlush => {
+                // TODO: could just delete this?
+                self.render_commands.push(RenderCommand::FlushTextures);
+            }
+
             Opcode::DrawPrimitive => {
                 let vertices = self.decode_vertices(memory, cmd.count());
                 let state = self.render_state();
@@ -184,5 +223,21 @@ impl Index<Opcode> for Registers {
 impl IndexMut<Opcode> for Registers {
     fn index_mut(&mut self, opcode: Opcode) -> &mut Command {
         &mut self.0[opcode as usize]
+    }
+}
+
+pub(super) struct MatrixUpload<const ROWS: usize> {
+    pub(super) matrix: Mat4,
+    pub(super) index: usize,
+}
+
+impl<const ROWS: usize> MatrixUpload<ROWS> {
+    pub fn new(matrix: Mat4, index: usize) -> Self {
+        Self { matrix, index }
+    }
+
+    pub fn write(&mut self, value: f32) {
+        self.matrix.col_mut(self.index / ROWS)[self.index % ROWS] = value;
+        self.index += 1;
     }
 }

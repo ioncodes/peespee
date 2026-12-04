@@ -36,17 +36,17 @@ impl<M: crate::Memory> Interpreter<'_, M> {
 
             VfpuAluKind::VmmulP => {
                 let vt = vfpu.read_matrix::<2>(vt);
-                let vs = vfpu.read_matrix::<2>(vs);
+                let vs = vfpu.read_matrix::<2>(Register::from(instr.vs_tr()));
                 vfpu.write_matrix(vd, vs.mul(vt));
             }
             VfpuAluKind::VmmulT => {
                 let vt = vfpu.read_matrix::<3>(vt);
-                let vs = vfpu.read_matrix::<3>(vs);
+                let vs = vfpu.read_matrix::<3>(Register::from(instr.vs_tr()));
                 vfpu.write_matrix(vd, vs.mul(vt));
             }
             VfpuAluKind::VmmulQ => {
                 let vt = vfpu.read_matrix::<4>(vt);
-                let vs = vfpu.read_matrix::<4>(vs);
+                let vs = vfpu.read_matrix::<4>(Register::from(instr.vs_tr()));
                 vfpu.write_matrix(vd, vs.mul(vt));
             }
 

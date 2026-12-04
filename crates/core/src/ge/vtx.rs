@@ -1,3 +1,5 @@
+use glam::Vec3;
+
 use crate::ge::cmd::{
     IndexType, ModelCoordinateType, NormalType, Opcode, TextureCoordinateType, TransformMode,
     VertexColorType, WeightType,
@@ -10,8 +12,7 @@ impl State {
     pub(super) fn decode_vertices(&mut self, memory: &impl Memory, count: u16) -> Vec<Vertex> {
         let vertex_type = self.registers[Opcode::SetVertexType];
 
-        if vertex_type.tru() != TransformMode::Through
-            || vertex_type.it() != IndexType::None
+        if vertex_type.it() != IndexType::None
             || vertex_type.wt() != WeightType::None
             || vertex_type.nt() != NormalType::None
             || vertex_type.mc() != 0
@@ -26,8 +27,9 @@ impl State {
                 VertexColorType::None | VertexColorType::Color8888
             )
             || !matches!(
-                vertex_type.vt(),
-                ModelCoordinateType::Fixed16 | ModelCoordinateType::Float32
+                (vertex_type.vt(), vertex_type.tru()),
+                (ModelCoordinateType::Fixed16, TransformMode::Through)
+                    | (ModelCoordinateType::Float32, _)
             )
         {
             tracing::error!("unsupported vertex type {:?}", vertex_type);
@@ -56,19 +58,23 @@ impl State {
                 _ => [0, 0, 0, 0],
             };
 
-            let position = match vertex_type.vt() {
+            let mut position = match vertex_type.vt() {
                 ModelCoordinateType::Fixed16 if vertex_type.tru() == TransformMode::Through => [
                     cursor.read16() as i16 as f32,
                     cursor.read16() as i16 as f32,
                     cursor.read16() as f32,
                 ],
-                ModelCoordinateType::Float32 if vertex_type.tru() == TransformMode::Through => [
+                ModelCoordinateType::Float32 => [
                     f32::from_bits(cursor.read32()),
                     f32::from_bits(cursor.read32()),
                     f32::from_bits(cursor.read32()),
                 ],
                 _ => [0.0, 0.0, 0.0],
             };
+
+            if vertex_type.tru() != TransformMode::Through {
+                position = self.transform_vertex(position.into()).into();
+            }
 
             self.vertex_address = cursor.finish();
             vertices.push(Vertex {
@@ -79,6 +85,32 @@ impl State {
         }
 
         vertices
+    }
+
+    fn transform_vertex(&self, position: Vec3) -> Vec3 {
+        let viewport_scale = Vec3::new(
+            f32::from_bits(self.registers[Opcode::SetViewportSx].sx() << 8),
+            f32::from_bits(self.registers[Opcode::SetViewportSy].sy() << 8),
+            f32::from_bits(self.registers[Opcode::SetViewportSz].sz() << 8),
+        );
+        let viewport_center = Vec3::new(
+            f32::from_bits(self.registers[Opcode::SetViewportTx].tx() << 8),
+            f32::from_bits(self.registers[Opcode::SetViewportTy].ty() << 8),
+            f32::from_bits(self.registers[Opcode::SetViewportTz].tz() << 8),
+        );
+        let screen_offset = Vec3::new(
+            self.registers[Opcode::SetScreenOffsetX].offx() as f32 / 16.0,
+            self.registers[Opcode::SetScreenOffsetY].offy() as f32 / 16.0,
+            0.0,
+        );
+
+        let clip = self.perspective_matrix.matrix
+            * self.view_matrix.matrix
+            * self.world_matrix.matrix
+            * position.extend(1.0);
+        let ndc = clip.truncate() / clip.w;
+
+        ndc * viewport_scale + viewport_center - screen_offset
     }
 }
 
