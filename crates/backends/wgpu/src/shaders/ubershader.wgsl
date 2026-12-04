@@ -10,6 +10,12 @@ const TEST_LESS_EQUAL: u32 = 5u;
 const TEST_GREATER: u32 = 6u;
 const TEST_GREATER_EQUAL: u32 = 7u;
 
+const TFUNC_MODULATE: u32 = 0u;
+const TFUNC_DECAL: u32 = 1u;
+const TFUNC_BLEND: u32 = 2u;
+const TFUNC_REPLACE: u32 = 3u;
+const TFUNC_ADD: u32 = 4u;
+
 struct VertexOutput {
     @builtin(position) position: vec4<f32>,
     @location(0) color: vec4<f32>,
@@ -18,6 +24,11 @@ struct VertexOutput {
 
 struct Uniforms {
     texture_enabled: u32,
+    texture_function: u32,
+    texture_combine_alpha: u32,
+    texture_color_doubling: u32,
+
+    environment_color: u32,
 
     alpha_test_enabled: u32,
     alpha_test_function: u32,
@@ -53,7 +64,14 @@ fn vs_main(
 fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
     if uniforms.texture_enabled != 0u {
         let uv = input.uv / vec2<f32>(textureDimensions(tex));
-        let color = textureSample(tex, tex_sampler, uv) * input.color;
+        let color = process_tfunc(
+                uniforms.texture_function,
+                input.color,
+                textureSample(tex, tex_sampler, uv),
+                uniforms.texture_combine_alpha,
+                uniforms.texture_color_doubling != 0u,
+                unpack4x8unorm(uniforms.environment_color).rgb,
+            );
 
         if uniforms.alpha_test_enabled != 0u && !test_alpha(
                 uniforms.alpha_test_function,
@@ -67,6 +85,36 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
     }
 
     return input.color;
+}
+
+fn process_tfunc(
+    function: u32,
+    input_color: vec4<f32>,
+    texture_color: vec4<f32>,
+    texture_combine_alpha: u32,
+    texture_color_doubling: bool,
+    environment_color: vec3<f32>,
+) -> vec4<f32> {
+    var result = input_color;
+
+    switch function {
+        case TFUNC_MODULATE: { result = vec4<f32>(result.rgb * texture_color.rgb, result.a); }
+        case TFUNC_DECAL:    { result = vec4<f32>(mix(result.rgb, texture_color.rgb, texture_color.a), result.a); }
+        case TFUNC_BLEND:    { result = vec4<f32>(mix(result.rgb, environment_color, texture_color.rgb), result.a); }
+        case TFUNC_REPLACE:  { result = texture_color; }
+        case TFUNC_ADD:      { result = vec4<f32>(result.rgb + texture_color.rgb, result.a); }
+        default:             { result = texture_color; }
+    }
+
+    if texture_combine_alpha != 0u && (function == TFUNC_MODULATE || function == TFUNC_BLEND || function == TFUNC_ADD) {
+        result.a = result.a * texture_color.a;
+    }
+
+    if texture_color_doubling {
+        result = vec4<f32>(result.rgb * 2.0, result.a);
+    }
+
+    return result;
 }
 
 fn test_alpha(function: u32, value: u32, reference: u32) -> bool {

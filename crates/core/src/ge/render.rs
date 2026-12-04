@@ -2,7 +2,7 @@ pub use super::cmd::{
     BlendEquation, BlendFactorA, BlendFactorB, ColorFormat, Primitive, TestFunction,
     TextureFunction, TexturePixelFormat, TextureStorageMode,
 };
-use crate::{Address, Mmio};
+use crate::{Address, Mmio, ge::cmd::TextureColorComponents};
 
 const CLUT_OFFSET_ENTRIES: usize = 16;
 
@@ -39,6 +39,9 @@ pub struct TextureState {
     pub mode: TextureStorageMode,
     pub clut: Option<ClutState>,
     pub func: TextureFunction,
+    pub environment_color: u32,
+    pub combine_alpha: TextureColorComponents,
+    pub color_doubling: bool,
 }
 
 impl TextureState {

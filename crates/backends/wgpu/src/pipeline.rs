@@ -169,6 +169,11 @@ impl Pipelines {
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 pub(crate) struct Uniforms {
     texture_enabled: u32,
+    texture_function: u32,
+    texture_combine_alpha: u32,
+    texture_color_doubling: u32,
+
+    environment_color: u32,
 
     alpha_test_enabled: u32,
     alpha_test_function: u32,
@@ -183,6 +188,23 @@ impl Uniforms {
     pub(crate) fn from_render_state(state: &RenderState) -> Self {
         Self {
             texture_enabled: state.texture.is_some() as u32,
+            texture_function: state.texture.as_ref().map(|t| t.func as u32).unwrap_or(0),
+            texture_combine_alpha: state
+                .texture
+                .as_ref()
+                .map(|t| t.combine_alpha as u32)
+                .unwrap_or(0),
+            texture_color_doubling: state
+                .texture
+                .as_ref()
+                .map(|t| t.color_doubling as u32)
+                .unwrap_or(0),
+
+            environment_color: state
+                .texture
+                .as_ref()
+                .map(|t| t.environment_color)
+                .unwrap_or(0),
 
             alpha_test_enabled: state.alpha_test.enabled as u32,
             alpha_test_function: state.alpha_test.function as u32,

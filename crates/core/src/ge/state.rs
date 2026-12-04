@@ -136,6 +136,9 @@ impl State {
                 }
             });
 
+            // env color
+            let tec = self.registers[Opcode::SetTextureEnvironmentColor];
+
             Some(TextureState {
                 address,
                 width,
@@ -145,6 +148,9 @@ impl State {
                 mode,
                 clut,
                 func: tfunc.txf(),
+                environment_color: tec.raw(),
+                combine_alpha: tfunc.tcc(),
+                color_doubling: tfunc.cd(),
             })
         } else {
             None
