@@ -45,7 +45,12 @@ fn rectangles_to_triangles(vertices: &[Vertex]) -> Vec<Vertex> {
         .iter()
         .flat_map(|[start, end]| {
             let corner = |horizontal: &Vertex, vertical: &Vertex| Vertex {
-                position: [horizontal.position[0], vertical.position[1], 0.0],
+                position: [
+                    horizontal.position[0],
+                    vertical.position[1],
+                    end.position[2],
+                    end.position[3],
+                ],
                 color: end.color,
                 uv: [horizontal.uv[0], vertical.uv[1]],
             };

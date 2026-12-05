@@ -45,15 +45,16 @@ var<uniform> uniforms: Uniforms;
 
 @vertex
 fn vs_main(
-    @location(0) position: vec3<f32>,
+    @location(0) position: vec4<f32>,
     @location(1) color: vec4<f32>,
     @location(2) uv: vec2<f32>,
 ) -> VertexOutput {
-    let x = position.x / f32(DISPLAY_WIDTH) * 2.0 - 1.0;
-    let y = 1.0 - position.y / f32(DISPLAY_HEIGHT) * 2.0;
+    let x = (((position.x / f32(DISPLAY_WIDTH)) * 2.0) - 1.0) * position.w;
+    let y = (1.0 - ((position.y / f32(DISPLAY_HEIGHT)) * 2.0)) * position.w;
+    let z = (position.z / 65535.0) * position.w;
 
     var output: VertexOutput;
-    output.position = vec4<f32>(x, y, position.z / 65535.0, 1.0);
+    output.position = vec4<f32>(x, y, z, position.w);
     output.color = color;
     output.uv = uv;
 

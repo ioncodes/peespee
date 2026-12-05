@@ -92,7 +92,7 @@ impl Pipelines {
                     array_stride: size_of::<Vertex>() as wgpu::BufferAddress,
                     step_mode: wgpu::VertexStepMode::Vertex,
                     attributes: &wgpu::vertex_attr_array![
-                        0 => Float32x3,
+                        0 => Float32x4,
                         1 => Unorm8x4,
                         2 => Float32x2,
                     ],
