@@ -1,13 +1,14 @@
-use std::collections::HashMap;
-
 use psp_core::display::{DISPLAY_HEIGHT, DISPLAY_WIDTH};
 use psp_core::ge::render::DisplayFramebuffer;
 use psp_core::{Address, Memory, Mmio};
+use rustc_hash::FxHashMap;
 
+use crate::depth::DEPTH_FORMAT;
 use crate::texture::texture_descriptor;
 
 pub(crate) struct Framebuffers {
-    targets: HashMap<Address, wgpu::TextureView>,
+    targets: FxHashMap<Address, wgpu::TextureView>,
+    depths: FxHashMap<Address, wgpu::TextureView>,
     displayed: Address,
 
     display_texture: wgpu::Texture,
@@ -26,7 +27,8 @@ impl Framebuffers {
         let display_view = display_texture.create_view(&wgpu::TextureViewDescriptor::default());
 
         Self {
-            targets: HashMap::new(),
+            targets: FxHashMap::default(),
+            depths: FxHashMap::default(),
             displayed: Address::NULL,
             display_texture,
             display_view,
@@ -64,6 +66,21 @@ impl Framebuffers {
                     | wgpu::TextureUsages::COPY_DST,
             ));
             self.upload.write(queue, memory, &texture, address, stride);
+            texture.create_view(&wgpu::TextureViewDescriptor::default())
+        })
+    }
+
+    pub(crate) fn depth(&mut self, device: &wgpu::Device, address: Address) -> &wgpu::TextureView {
+        self.depths.entry(address).or_insert_with(|| {
+            let texture = device.create_texture(&wgpu::TextureDescriptor {
+                format: DEPTH_FORMAT,
+                ..texture_descriptor(
+                    "depth",
+                    DISPLAY_WIDTH,
+                    DISPLAY_HEIGHT,
+                    wgpu::TextureUsages::RENDER_ATTACHMENT,
+                )
+            });
             texture.create_view(&wgpu::TextureViewDescriptor::default())
         })
     }

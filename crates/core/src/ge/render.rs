@@ -1,8 +1,8 @@
 pub use super::cmd::{
     BlendEquation, BlendFactorA, BlendFactorB, ColorFormat, Primitive, TestFunction,
-    TextureFunction, TexturePixelFormat, TextureStorageMode,
+    TextureColorComponents, TextureFunction, TexturePixelFormat, TextureStorageMode, WrapMode,
 };
-use crate::{Address, Mmio, ge::cmd::TextureColorComponents};
+use crate::{Address, Mmio};
 
 const CLUT_OFFSET_ENTRIES: usize = 16;
 
@@ -42,6 +42,7 @@ pub struct TextureState {
     pub environment_color: u32,
     pub combine_alpha: TextureColorComponents,
     pub color_doubling: bool,
+    pub wrap_modes: [WrapMode; 2],
 }
 
 impl TextureState {
@@ -90,11 +91,19 @@ pub struct BlendingState {
     pub fixed_color_dst: [u8; 3],
 }
 
+pub struct DepthState {
+    pub write: bool,
+    pub compare: TestFunction,
+}
+
 pub struct RenderState {
     pub texture: Option<TextureState>,
 
     pub alpha_test: AlphaTestState,
     pub blending: BlendingState,
+
+    pub depth: DepthState,
+    pub depth_address: Address,
 
     pub framebuffer_address: Address,
     pub framebuffer_width: u32,

@@ -29,6 +29,7 @@ impl Frame {
         texture: wgpu::BindGroup,
         (pipeline, blend_constant): (wgpu::RenderPipeline, wgpu::Color),
         target: wgpu::TextureView,
+        depth: wgpu::TextureView,
     ) {
         let vertex_start = self.vertices.len() as u32;
         self.vertices.extend_from_slice(vertices);
@@ -45,6 +46,7 @@ impl Frame {
             pipeline,
             blend_constant,
             target,
+            depth,
         });
     }
 
@@ -71,7 +73,10 @@ impl Frame {
         let uniform_group = pipelines.uniform_group(device, &uniform_buffer);
 
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        for draws in self.draws.chunk_by(|a, b| a.target == b.target) {
+        for draws in self
+            .draws
+            .chunk_by(|a, b| a.target == b.target && a.depth == b.depth)
+        {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("draw"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -83,6 +88,14 @@ impl Frame {
                         store: wgpu::StoreOp::Store,
                     },
                 })],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: &draws[0].depth,
+                    depth_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Load,
+                        store: wgpu::StoreOp::Store,
+                    }),
+                    stencil_ops: None,
+                }),
                 ..Default::default()
             });
             pass.set_vertex_buffer(0, vertex_buffer.slice(..));
@@ -110,4 +123,5 @@ struct FrameDraw {
     pipeline: wgpu::RenderPipeline,
     blend_constant: wgpu::Color,
     target: wgpu::TextureView,
+    depth: wgpu::TextureView,
 }

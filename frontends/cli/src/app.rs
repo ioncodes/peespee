@@ -8,19 +8,24 @@ use psp_core::Psp;
 use psp_core::display::{DISPLAY_HEIGHT, DISPLAY_WIDTH, FRAME_DURATION};
 use psp_core::input::Button;
 use winit::application::ApplicationHandler;
-use winit::dpi::LogicalSize;
-use winit::event::WindowEvent;
+use winit::dpi::{LogicalSize, PhysicalPosition};
+use winit::event::{MouseButton, WindowEvent};
 use winit::event_loop::ActiveEventLoop;
 use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{Window, WindowId};
 
 use crate::present::{Frame, Present};
 
+const ANALOG_DRAG_RADIUS: f64 = 320.0;
+
 pub struct Emulator<R: Present> {
     psp: Psp,
     audio: CpalAudio,
     frontend: Option<Frontend<R>>,
     next_frame: Instant,
+
+    cursor: PhysicalPosition<f64>,
+    analog_anchor: Option<PhysicalPosition<f64>>,
 
     title: String,
     frames: u32,
@@ -37,6 +42,9 @@ impl<R: Present> Emulator<R> {
             audio: CpalAudio::new(),
             frontend: None,
             next_frame: Instant::now(),
+
+            cursor: PhysicalPosition::default(),
+            analog_anchor: None,
 
             title,
             frames: 0,
@@ -78,6 +86,29 @@ impl<R: Present> ApplicationHandler for Emulator<R> {
                     && let Some(button) = key_button(code)
                 {
                     self.psp.set_button(button, event.state.is_pressed());
+                }
+            }
+            WindowEvent::CursorMoved { position, .. } => {
+                self.cursor = position;
+                if let Some(anchor) = self.analog_anchor {
+                    let radius = ANALOG_DRAG_RADIUS * frontend.window.scale_factor();
+                    let x = (position.x - anchor.x) / radius;
+                    let y = (position.y - anchor.y) / radius;
+                    let length = x.hypot(y).max(1.0);
+                    self.psp
+                        .set_analog((x / length) as f32, (y / length) as f32);
+                }
+            }
+            WindowEvent::MouseInput {
+                state,
+                button: MouseButton::Right,
+                ..
+            } => {
+                if state.is_pressed() {
+                    self.analog_anchor = Some(self.cursor);
+                } else {
+                    self.analog_anchor = None;
+                    self.psp.set_analog(0.0, 0.0);
                 }
             }
             WindowEvent::RedrawRequested => {

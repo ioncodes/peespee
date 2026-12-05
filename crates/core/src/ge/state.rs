@@ -2,9 +2,12 @@ use std::ops::{Index, IndexMut};
 
 use glam::Mat4;
 
-use crate::ge::cmd::{BlendFactorA, BlendFactorB, ClearMode, Command, Opcode, TexturePixelFormat};
+use crate::ge::cmd::{
+    BlendFactorA, BlendFactorB, ClearMode, Command, Opcode, TestFunction, TexturePixelFormat,
+};
 use crate::ge::render::{
-    AlphaTestState, BlendingState, ClutState, Draw, RenderCommand, RenderState, TextureState,
+    AlphaTestState, BlendingState, ClutState, DepthState, Draw, RenderCommand, RenderState,
+    TextureState,
 };
 use crate::mmio::VRAM_ADDR;
 use crate::{Address, Memory};
@@ -101,10 +104,11 @@ impl State {
     }
 
     fn render_state(&self) -> RenderState {
+        let clear_mode = self.registers[Opcode::SetClearMode];
+        let normal = clear_mode.set() == ClearMode::Normal;
+
         // texture
-        let texture = if self.registers[Opcode::TextureEnable].tme()
-            && self.registers[Opcode::SetClearMode].set() == ClearMode::Normal
-        {
+        let texture = if self.registers[Opcode::TextureEnable].tme() && normal {
             let tbw = self.registers[Opcode::SetTextureBufferWidthBase0];
             let tbp = self.registers[Opcode::SetTextureBufferBasePoint0];
             let size = self.registers[Opcode::SetTextureSize0];
@@ -139,6 +143,9 @@ impl State {
             // env color
             let tec = self.registers[Opcode::SetTextureEnvironmentColor];
 
+            // wrap mode
+            let twrap = self.registers[Opcode::SetTextureWrapMode];
+
             Some(TextureState {
                 address,
                 width,
@@ -151,6 +158,7 @@ impl State {
                 environment_color: tec.raw(),
                 combine_alpha: tfunc.tcc(),
                 color_doubling: tfunc.cd(),
+                wrap_modes: [twrap.wms(), twrap.wmt()],
             })
         } else {
             None
@@ -172,8 +180,7 @@ impl State {
         let blend_a = blend_params.blend_a();
         let blend_b = blend_params.blend_b();
         let blending = BlendingState {
-            enabled: self.registers[Opcode::AlphaBlendingEnable].abe()
-                && self.registers[Opcode::SetClearMode].set() == ClearMode::Normal,
+            enabled: self.registers[Opcode::AlphaBlendingEnable].abe() && normal,
             src_factor: blend_a,
             dst_factor: blend_b,
             equation: blend_params.equ(),
@@ -197,6 +204,24 @@ impl State {
             },
         };
 
+        // depth
+        let zte = self.registers[Opcode::DepthTestEnable].zte();
+        let depth = if normal {
+            DepthState {
+                write: zte && !self.registers[Opcode::DepthMask].zmsk(),
+                compare: if zte {
+                    self.registers[Opcode::SetDepthTestParameter].ztf()
+                } else {
+                    TestFunction::Always
+                },
+            }
+        } else {
+            DepthState {
+                write: clear_mode.zen(),
+                compare: TestFunction::Always,
+            }
+        };
+
         // framebuffer
         let framebuffer_address =
             Address(VRAM_ADDR + self.registers[Opcode::SetFrameBufferBasePoint].fbp());
@@ -208,6 +233,11 @@ impl State {
 
             alpha_test,
             blending,
+
+            depth,
+            depth_address: Address(
+                VRAM_ADDR + self.registers[Opcode::SetDepthBufferBasePoint].zbp(),
+            ),
 
             framebuffer_address,
             framebuffer_width,

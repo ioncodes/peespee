@@ -1,4 +1,5 @@
 const ANALOG_CENTER: u8 = 128;
+const ANALOG_RANGE: f32 = 127.0;
 
 pub struct Controller {
     pub buttons: Buttons,
@@ -34,6 +35,11 @@ impl Controller {
             Button::Cross => self.buttons.set_cross(pressed),
             Button::Square => self.buttons.set_square(pressed),
         }
+    }
+
+    pub fn set_analog(&mut self, x: f32, y: f32) {
+        self.lx = (ANALOG_CENTER as f32 + x * ANALOG_RANGE) as u8;
+        self.ly = (ANALOG_CENTER as f32 + y * ANALOG_RANGE) as u8;
     }
 }
 

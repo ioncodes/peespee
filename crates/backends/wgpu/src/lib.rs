@@ -1,12 +1,14 @@
 mod blending;
+mod depth;
 mod frame;
 mod framebuffer;
 mod pipeline;
 mod primitive;
 mod texture;
+mod wrap;
 
 use psp_core::Mmio;
-use psp_core::ge::render::{DisplayFramebuffer, RenderCommand, Renderer};
+use psp_core::ge::render::{DisplayFramebuffer, RenderCommand, Renderer, WrapMode};
 
 use crate::frame::Frame;
 use crate::framebuffer::Framebuffers;
@@ -51,14 +53,17 @@ impl Renderer for WgpuRenderer {
                 continue;
             }
 
-            let texture_view = match &draw.state.texture {
-                Some(texture) => match self.framebuffers.get(texture.address) {
-                    Some(framebuffer) => framebuffer.clone(),
-                    None => self
-                        .textures
-                        .view(&self.device, &self.queue, memory, texture),
-                },
-                None => self.textures.dummy.clone(),
+            let (texture_view, wrap_modes) = match &draw.state.texture {
+                Some(texture) => {
+                    let view = match self.framebuffers.get(texture.address) {
+                        Some(framebuffer) => framebuffer.clone(),
+                        None => self
+                            .textures
+                            .view(&self.device, &self.queue, memory, texture),
+                    };
+                    (view, texture.wrap_modes)
+                }
+                None => (self.textures.dummy.clone(), [WrapMode::Repeat; 2]),
             };
             let target = self
                 .framebuffers
@@ -70,13 +75,20 @@ impl Renderer for WgpuRenderer {
                     draw.state.framebuffer_width,
                 )
                 .clone();
+            let depth = self
+                .framebuffers
+                .depth(&self.device, draw.state.depth_address)
+                .clone();
 
             self.frame.push(
                 &vertices,
                 &Uniforms::from_render_state(&draw.state),
-                self.pipelines.texture_group(&self.device, &texture_view),
-                self.pipelines.get(&self.device, &draw.state.blending),
+                self.pipelines
+                    .texture_group(&self.device, &texture_view, wrap_modes),
+                self.pipelines
+                    .get(&self.device, &draw.state.blending, &draw.state.depth),
                 target,
+                depth,
             );
         }
     }

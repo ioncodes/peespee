@@ -1,28 +1,29 @@
-use psp_core::ge::render::{BlendingState, RenderState, Vertex};
+use psp_core::ge::render::{BlendingState, DepthState, RenderState, Vertex, WrapMode};
 use rustc_hash::FxHashMap;
 
-use crate::blending;
 use crate::texture::TEXTURE_FORMAT;
+use crate::{blending, depth, wrap};
+
+#[derive(Hash, PartialEq, Eq)]
+struct PipelineKey(wgpu::BlendState, wgpu::DepthStencilState);
+
+#[derive(Hash, PartialEq, Eq)]
+struct SamplerKey(wgpu::AddressMode, wgpu::AddressMode);
 
 pub(crate) struct Pipelines {
     shader: wgpu::ShaderModule,
-    sampler: wgpu::Sampler,
+    samplers: FxHashMap<SamplerKey, wgpu::Sampler>,
 
     texture_layout: wgpu::BindGroupLayout,
     uniform_layout: wgpu::BindGroupLayout,
     layout: wgpu::PipelineLayout,
 
-    cache: FxHashMap<wgpu::BlendState, wgpu::RenderPipeline>,
+    cache: FxHashMap<PipelineKey, wgpu::RenderPipeline>,
 }
 
 impl Pipelines {
     pub(crate) fn new(device: &wgpu::Device) -> Self {
         let shader = device.create_shader_module(wgpu::include_wgsl!("shaders/ubershader.wgsl"));
-
-        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-            label: Some("texture"),
-            ..Default::default()
-        });
 
         let texture_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("texture"),
@@ -66,7 +67,7 @@ impl Pipelines {
 
         Self {
             shader,
-            sampler,
+            samplers: FxHashMap::default(),
             texture_layout,
             uniform_layout,
             layout,
@@ -78,11 +79,14 @@ impl Pipelines {
         &mut self,
         device: &wgpu::Device,
         blending: &BlendingState,
+        depth: &DepthState,
     ) -> (wgpu::RenderPipeline, wgpu::Color) {
         let (blend_state, blend_constant) = blending::blend_state(blending);
+        let depth_state = depth::depth_stencil_state(depth);
+
         let pipeline = self
             .cache
-            .entry(blend_state)
+            .entry(PipelineKey(blend_state, depth_state.clone()))
             .or_insert_with(|| {
                 let vertex_layout = wgpu::VertexBufferLayout {
                     array_stride: size_of::<Vertex>() as wgpu::BufferAddress,
@@ -104,7 +108,7 @@ impl Pipelines {
                         buffers: &[Some(vertex_layout)],
                     },
                     primitive: wgpu::PrimitiveState::default(),
-                    depth_stencil: None,
+                    depth_stencil: Some(depth_state),
                     multisample: wgpu::MultisampleState::default(),
                     fragment: Some(wgpu::FragmentState {
                         module: &self.shader,
@@ -125,10 +129,24 @@ impl Pipelines {
     }
 
     pub(crate) fn texture_group(
-        &self,
+        &mut self,
         device: &wgpu::Device,
         view: &wgpu::TextureView,
+        wrap_modes: [WrapMode; 2],
     ) -> wgpu::BindGroup {
+        let [address_mode_u, address_mode_v] = wrap_modes.map(wrap::wrap_mode);
+        let sampler = self
+            .samplers
+            .entry(SamplerKey(address_mode_u, address_mode_v))
+            .or_insert_with(|| {
+                device.create_sampler(&wgpu::SamplerDescriptor {
+                    label: Some("texture"),
+                    address_mode_u,
+                    address_mode_v,
+                    ..Default::default()
+                })
+            });
+
         device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("texture"),
             layout: &self.texture_layout,
@@ -139,7 +157,7 @@ impl Pipelines {
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,
-                    resource: wgpu::BindingResource::Sampler(&self.sampler),
+                    resource: wgpu::BindingResource::Sampler(sampler),
                 },
             ],
         })

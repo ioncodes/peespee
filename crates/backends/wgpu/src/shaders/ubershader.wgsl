@@ -45,7 +45,7 @@ var<uniform> uniforms: Uniforms;
 
 @vertex
 fn vs_main(
-    @location(0) position: vec2<f32>,
+    @location(0) position: vec3<f32>,
     @location(1) color: vec4<f32>,
     @location(2) uv: vec2<f32>,
 ) -> VertexOutput {
@@ -53,7 +53,7 @@ fn vs_main(
     let y = 1.0 - position.y / f32(DISPLAY_HEIGHT) * 2.0;
 
     var output: VertexOutput;
-    output.position = vec4<f32>(x, y, 0.0, 1.0);
+    output.position = vec4<f32>(x, y, position.z / 65535.0, 1.0);
     output.color = color;
     output.uv = uv;
 

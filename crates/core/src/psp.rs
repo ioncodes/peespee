@@ -143,6 +143,10 @@ impl Psp {
         self.input.set_button(button, pressed);
     }
 
+    pub fn set_analog(&mut self, x: f32, y: f32) {
+        self.input.set_analog(x, y);
+    }
+
     pub fn title(&self) -> Option<&str> {
         self.title.as_deref()
     }
