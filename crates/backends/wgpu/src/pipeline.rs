@@ -1,11 +1,13 @@
-use psp_core::ge::render::{BlendingState, DepthState, RenderState, Vertex, WrapMode};
+use psp_core::ge::render::{
+    BlendingState, ColorWriteState, DepthState, RenderState, Vertex, WrapMode,
+};
 use rustc_hash::FxHashMap;
 
 use crate::texture::TEXTURE_FORMAT;
 use crate::{blending, depth, wrap};
 
 #[derive(Hash, PartialEq, Eq)]
-struct PipelineKey(wgpu::BlendState, wgpu::DepthStencilState);
+struct PipelineKey(wgpu::BlendState, wgpu::DepthStencilState, wgpu::ColorWrites);
 
 #[derive(Hash, PartialEq, Eq)]
 struct SamplerKey(wgpu::AddressMode, wgpu::AddressMode);
@@ -80,13 +82,22 @@ impl Pipelines {
         device: &wgpu::Device,
         blending: &BlendingState,
         depth: &DepthState,
+        color_write: &ColorWriteState,
     ) -> (wgpu::RenderPipeline, wgpu::Color) {
         let (blend_state, blend_constant) = blending::blend_state(blending);
         let depth_state = depth::depth_stencil_state(depth);
 
+        let mut write_mask = wgpu::ColorWrites::empty();
+        if color_write.color {
+            write_mask |= wgpu::ColorWrites::COLOR;
+        }
+        if color_write.alpha {
+            write_mask |= wgpu::ColorWrites::ALPHA;
+        }
+
         let pipeline = self
             .cache
-            .entry(PipelineKey(blend_state, depth_state.clone()))
+            .entry(PipelineKey(blend_state, depth_state.clone(), write_mask))
             .or_insert_with(|| {
                 let vertex_layout = wgpu::VertexBufferLayout {
                     array_stride: size_of::<Vertex>() as wgpu::BufferAddress,
@@ -117,7 +128,7 @@ impl Pipelines {
                         targets: &[Some(wgpu::ColorTargetState {
                             format: TEXTURE_FORMAT,
                             blend: Some(blend_state),
-                            write_mask: wgpu::ColorWrites::ALL,
+                            write_mask,
                         })],
                     }),
                     multiview_mask: None,

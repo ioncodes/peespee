@@ -96,6 +96,11 @@ pub struct DepthState {
     pub compare: TestFunction,
 }
 
+pub struct ColorWriteState {
+    pub color: bool,
+    pub alpha: bool,
+}
+
 pub struct RenderState {
     pub texture: Option<TextureState>,
 
@@ -104,6 +109,8 @@ pub struct RenderState {
 
     pub depth: DepthState,
     pub depth_address: Address,
+
+    pub color_write: ColorWriteState,
 
     pub framebuffer_address: Address,
     pub framebuffer_width: u32,

@@ -6,8 +6,8 @@ use crate::ge::cmd::{
     BlendFactorA, BlendFactorB, ClearMode, Command, Opcode, TestFunction, TexturePixelFormat,
 };
 use crate::ge::render::{
-    AlphaTestState, BlendingState, ClutState, DepthState, Draw, RenderCommand, RenderState,
-    TextureState,
+    AlphaTestState, BlendingState, ClutState, ColorWriteState, DepthState, Draw, RenderCommand,
+    RenderState, TextureState,
 };
 use crate::mmio::VRAM_ADDR;
 use crate::{Address, Memory};
@@ -228,6 +228,19 @@ impl State {
         let framebuffer_width = self.registers[Opcode::SetFrameBufferWidthBase].fbw() as u32;
         let framebuffer_format = self.registers[Opcode::SetFramePixelFormat].fpf();
 
+        // color write
+        let color_write = if normal {
+            ColorWriteState {
+                color: true,
+                alpha: true,
+            }
+        } else {
+            ColorWriteState {
+                color: clear_mode.cen(),
+                alpha: clear_mode.aen(),
+            }
+        };
+
         RenderState {
             texture,
 
@@ -238,6 +251,8 @@ impl State {
             depth_address: Address(
                 VRAM_ADDR + self.registers[Opcode::SetDepthBufferBasePoint].zbp(),
             ),
+
+            color_write,
 
             framebuffer_address,
             framebuffer_width,
