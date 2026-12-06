@@ -48,7 +48,9 @@ pub fn start_thread(psp: &mut Psp, handle: Handle, arg_size: u32, arg_addr: Addr
     let mut arguments = vec![0; arg_size as usize];
     psp.mmio.read(arg_addr, &mut arguments);
 
-    let thread = &mut psp.kernel.threads[handle];
+    let Some(thread) = psp.kernel.threads.lookup_thread_mut(handle) else {
+        return SCE_KERNEL_ERROR_UNKNOWN_THID;
+    };
     thread.init_thread_local_area(&mut psp.mmio);
     thread.push_arguments(&arguments, &mut psp.mmio);
     thread.state = ThreadState::Ready;

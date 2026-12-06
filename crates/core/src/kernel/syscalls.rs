@@ -143,6 +143,7 @@ pub(crate) fn dispatch(psp: &mut Psp, code: u32) {
         // mpeg
         SCE_MPEG_RINGBUFFER_CONSTRUCT => mpeg::create_ringbuffer.invoke(psp),
         SCE_MPEG_RINGBUFFER_AVAILABLE_SIZE => mpeg::ringbuffer_available_size.invoke(psp),
+        SCE_PSMF_PLAYER_CREATE => mpeg::create_psmf_player.invoke(psp),
 
         // interrupts
         SCE_KERNEL_REGISTER_SUB_INTR_HANDLER => intr::register_interrupt_handler.invoke(psp),
