@@ -1918,6 +1918,7 @@ dependencies = [
  "glam",
  "goblin",
  "hadris-iso",
+ "half",
  "heck",
  "tracing",
 ]

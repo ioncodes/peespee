@@ -1,7 +1,23 @@
 const MATRIX_COUNT: usize = 8;
 const MATRIX_SIZE: usize = 4;
 
-const VFPU_CC: usize = 3;
+pub(crate) const VFPU_PFXS: usize = 0;
+pub(crate) const VFPU_PFXT: usize = 1;
+pub(crate) const VFPU_PFXD: usize = 2;
+pub(crate) const VFPU_CC: usize = 3;
+pub(crate) const VFPU_INF4: usize = 4;
+pub(crate) const VFPU_RSV5: usize = 5; // unused
+pub(crate) const VFPU_RSV6: usize = 6; // unused
+pub(crate) const VFPU_REV: usize = 7;
+pub(crate) const VFPU_RCX0: usize = 8;
+pub(crate) const VFPU_RCX1: usize = 9;
+pub(crate) const VFPU_RCX2: usize = 10;
+pub(crate) const VFPU_RCX3: usize = 11;
+pub(crate) const VFPU_RCX4: usize = 12;
+pub(crate) const VFPU_RCX5: usize = 13;
+pub(crate) const VFPU_RCX6: usize = 14;
+pub(crate) const VFPU_RCX7: usize = 15;
+
 const CC_ANY: u32 = 1 << 4;
 const CC_ALL: u32 = 1 << 5;
 const CC_SELECT_PER_ELEMENT: u8 = 6;
@@ -9,14 +25,14 @@ const CC_SELECT_PER_ELEMENT: u8 = 6;
 #[derive(Clone)]
 pub struct Vfpu {
     registers: [[[f32; MATRIX_SIZE]; MATRIX_SIZE]; MATRIX_COUNT],
-    cr: [u32; 14],
+    pub(crate) cr: ControlRegisters,
 }
 
 impl Vfpu {
     pub fn new() -> Self {
         Self {
             registers: [[[0.0; MATRIX_SIZE]; MATRIX_SIZE]; MATRIX_COUNT],
-            cr: [0; 14],
+            cr: ControlRegisters::default(),
         }
     }
 
@@ -105,6 +121,20 @@ impl Vfpu {
             }
         }
     }
+
+    pub(super) fn consume_prefix(&mut self, prefix: usize) -> u32 {
+        const DEFAULT: [u32; 3] = [
+            ControlRegisters::VFPU_PFXS,
+            ControlRegisters::VFPU_PFXT,
+            ControlRegisters::VFPU_PFXD,
+        ];
+
+        debug_assert!(prefix < DEFAULT.len(), "Invalid prefix index");
+
+        let value = self.cr[prefix];
+        self.cr[prefix] = DEFAULT[prefix];
+        value
+    }
 }
 
 #[derive(PartialEq)]
@@ -143,6 +173,26 @@ impl<const N: usize> Vector<N> {
         Self(self.0.map(|value| value * factor))
     }
 
+    pub fn neg(self) -> Self {
+        self.scale(-1.0)
+    }
+
+    pub fn min(self, other: Self) -> Self {
+        Self(std::array::from_fn(|index| {
+            self.0[index].min(other.0[index])
+        }))
+    }
+
+    pub fn abs(self) -> Self {
+        Self(std::array::from_fn(|index| self.0[index].abs()))
+    }
+
+    pub fn max(self, other: Self) -> Self {
+        Self(std::array::from_fn(|index| {
+            self.0[index].max(other.0[index])
+        }))
+    }
+
     pub fn dot(self, other: Self) -> f32 {
         let mut result = 0.0;
         for i in 0..N {
@@ -153,6 +203,48 @@ impl<const N: usize> Vector<N> {
 
     pub fn sqrt_reciprocal(self) -> Self {
         Self(std::array::from_fn(|index| 1.0 / self.0[index].sqrt()))
+    }
+
+    pub fn reciprocal(self) -> Self {
+        Self(std::array::from_fn(|index| 1.0 / self.0[index]))
+    }
+
+    pub fn add(self, other: Self) -> Self {
+        Self(std::array::from_fn(|index| self.0[index] + other.0[index]))
+    }
+
+    pub fn sub(self, other: Self) -> Self {
+        Self(std::array::from_fn(|index| self.0[index] - other.0[index]))
+    }
+
+    pub fn rotate(self, other: Self) -> Self {
+        Self(std::array::from_fn(|index| {
+            let mut result = 0.0;
+            for i in 0..N {
+                result += self.0[i] * other.0[(i + index) % N];
+            }
+            result
+        }))
+    }
+
+    pub fn saturate(self, min: f32, max: f32) -> Self {
+        Self(std::array::from_fn(|index| self.0[index].max(min).min(max)))
+    }
+
+    pub fn truncate(self) -> Self {
+        Self(std::array::from_fn(|index| self.0[index].trunc()))
+    }
+
+    pub fn ceiling(self) -> Self {
+        Self(std::array::from_fn(|index| self.0[index].ceil()))
+    }
+
+    pub fn sum(self) -> f32 {
+        self.0.iter().sum()
+    }
+
+    pub fn map<F: FnMut(f32) -> f32>(&self, mut f: F) -> Self {
+        Self(std::array::from_fn(|index| f(self.0[index])))
     }
 }
 
@@ -190,6 +282,13 @@ impl<const N: usize> Matrix<N> {
             }
         }
         result
+    }
+
+    pub fn homogeneous_transform<const M: usize>(&self, vector: Vector<M>) -> Vector<N> {
+        const { assert!(M + 1 == N) };
+
+        let extended = std::array::from_fn(|index| vector.0.get(index).copied().unwrap_or(1.0));
+        self.transform(Vector(extended))
     }
 
     pub fn mul(self, other: Self) -> Self {
@@ -326,5 +425,64 @@ impl Condition {
             Self::NotInfinite => !s.is_infinite(),
             Self::NotInfiniteOrNan => s.is_finite(),
         }
+    }
+}
+
+#[derive(Clone)]
+pub(crate) struct ControlRegisters([u32; 16]);
+
+impl ControlRegisters {
+    const VFPU_PFXS: u32 = 0x000000e4;
+    const VFPU_PFXT: u32 = 0x000000e4;
+    const VFPU_PFXD: u32 = 0x00000000;
+    const VFPU_CC: u32 = 0x0000003f;
+    const VFPU_INF4: u32 = 0x00000000;
+    const VFPU_RSV5: u32 = 0x00000000;
+    const VFPU_RSV6: u32 = 0x00000000;
+    const VFPU_REV: u32 = 0x00000000;
+    const VFPU_RCX0: u32 = 0x3f800001;
+    const VFPU_RCX1: u32 = 0x3f800002;
+    const VFPU_RCX2: u32 = 0x3f800004;
+    const VFPU_RCX3: u32 = 0x3f800008;
+    const VFPU_RCX4: u32 = 0x3f800000;
+    const VFPU_RCX5: u32 = 0x3f800000;
+    const VFPU_RCX6: u32 = 0x3f800000;
+    const VFPU_RCX7: u32 = 0x3f800000;
+}
+
+impl Default for ControlRegisters {
+    fn default() -> Self {
+        Self([
+            Self::VFPU_PFXS,
+            Self::VFPU_PFXT,
+            Self::VFPU_PFXD,
+            Self::VFPU_CC,
+            Self::VFPU_INF4,
+            Self::VFPU_RSV5,
+            Self::VFPU_RSV6,
+            Self::VFPU_REV,
+            Self::VFPU_RCX0,
+            Self::VFPU_RCX1,
+            Self::VFPU_RCX2,
+            Self::VFPU_RCX3,
+            Self::VFPU_RCX4,
+            Self::VFPU_RCX5,
+            Self::VFPU_RCX6,
+            Self::VFPU_RCX7,
+        ])
+    }
+}
+
+impl std::ops::Index<usize> for ControlRegisters {
+    type Output = u32;
+
+    fn index(&self, index: usize) -> &Self::Output {
+        &self.0[index]
+    }
+}
+
+impl std::ops::IndexMut<usize> for ControlRegisters {
+    fn index_mut(&mut self, index: usize) -> &mut Self::Output {
+        &mut self.0[index]
     }
 }
