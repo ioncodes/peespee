@@ -88,6 +88,10 @@ impl Vfpu {
         }
     }
 
+    pub(super) fn condition(&self, select: u8) -> bool {
+        (self.cr[VFPU_CC] >> select & 1) != 0
+    }
+
     pub(super) fn read_vector<const N: usize>(&self, register: Register) -> Vector<N> {
         let matrix = &self.registers[register.matrix() as usize];
         Vector(
@@ -205,6 +209,10 @@ impl<const N: usize> Vector<N> {
         Self(self.0.map(|x| 1.0 / x.sqrt()))
     }
 
+    pub fn sqrt(self) -> Self {
+        Self(self.0.map(f32::sqrt))
+    }
+
     pub fn reciprocal(self) -> Self {
         Self(self.0.map(|x| 1.0 / x))
     }
@@ -225,6 +233,18 @@ impl<const N: usize> Vector<N> {
         self.0.iter().sum()
     }
 
+    pub fn one_minus(self) -> Self {
+        Self(self.0.map(|x| 1.0 - x))
+    }
+
+    pub fn sin(self) -> Self {
+        Self(self.0.map(f32::sin))
+    }
+
+    pub fn asin(self) -> Self {
+        Self(self.0.map(f32::asin))
+    }
+
     pub fn int_to_float(self, scale: u8) -> Self {
         Self(self.0.map(|x| x.to_bits() as i32 as f32)).scale(2.0f32.powi(-(scale as i32)))
     }
@@ -232,6 +252,10 @@ impl<const N: usize> Vector<N> {
     pub fn float_to_int(self, scale: u8, round: fn(f32) -> f32) -> Self {
         let scaled = self.scale(2.0f32.powi(scale as i32));
         Self(scaled.0.map(|x| f32::from_bits(round(x) as i32 as u32)))
+    }
+
+    pub fn avg(self) -> f32 {
+        self.sum() / (N as f32)
     }
 
     pub fn rotation(angle: f32, control: RotationControl) -> Self {

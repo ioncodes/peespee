@@ -206,6 +206,23 @@ impl<M: crate::Memory> Interpreter<'_, M> {
                 vfpu.write_vector(vd, vs.saturate(-1.0, 1.0))
             }
 
+            VfpuAluKind::VocpS => {
+                let vs = vfpu.read_vector::<1>(vs);
+                vfpu.write_vector(vd, vs.one_minus())
+            }
+            VfpuAluKind::VocpP => {
+                let vs = vfpu.read_vector::<2>(vs);
+                vfpu.write_vector(vd, vs.one_minus())
+            }
+            VfpuAluKind::VocpT => {
+                let vs = vfpu.read_vector::<3>(vs);
+                vfpu.write_vector(vd, vs.one_minus())
+            }
+            VfpuAluKind::VocpQ => {
+                let vs = vfpu.read_vector::<4>(vs);
+                vfpu.write_vector(vd, vs.one_minus())
+            }
+
             VfpuAluKind::VcrspT => {
                 let vs = vfpu.read_vector::<3>(vs);
                 let vt = vfpu.read_vector::<3>(vt);
@@ -253,6 +270,23 @@ impl<M: crate::Memory> Interpreter<'_, M> {
             VfpuAluKind::VrsqQ => {
                 let vs = vfpu.read_vector::<4>(vs);
                 vfpu.write_vector(vd, vs.sqrt_reciprocal())
+            }
+
+            VfpuAluKind::VsqrtS => {
+                let vs = vfpu.read_vector::<1>(vs);
+                vfpu.write_vector(vd, vs.sqrt())
+            }
+            VfpuAluKind::VsqrtP => {
+                let vs = vfpu.read_vector::<2>(vs);
+                vfpu.write_vector(vd, vs.sqrt())
+            }
+            VfpuAluKind::VsqrtT => {
+                let vs = vfpu.read_vector::<3>(vs);
+                vfpu.write_vector(vd, vs.sqrt())
+            }
+            VfpuAluKind::VsqrtQ => {
+                let vs = vfpu.read_vector::<4>(vs);
+                vfpu.write_vector(vd, vs.sqrt())
             }
 
             VfpuAluKind::VcmovtS => vfpu.conditional_move::<1>(vd, vs, instr.cc(), true),
@@ -368,6 +402,53 @@ impl<M: crate::Memory> Interpreter<'_, M> {
             VfpuAluKind::VfadQ => {
                 let vs = vfpu.read_vector::<4>(vs);
                 vfpu.write_vector(vd, Vector([vs.sum()]));
+            }
+
+            VfpuAluKind::VsinS => {
+                let vs = vfpu.read_vector::<1>(vs);
+                vfpu.write_vector(vd, vs.sin())
+            }
+            VfpuAluKind::VsinP => {
+                let vs = vfpu.read_vector::<2>(vs);
+                vfpu.write_vector(vd, vs.sin())
+            }
+            VfpuAluKind::VsinT => {
+                let vs = vfpu.read_vector::<3>(vs);
+                vfpu.write_vector(vd, vs.sin())
+            }
+            VfpuAluKind::VsinQ => {
+                let vs = vfpu.read_vector::<4>(vs);
+                vfpu.write_vector(vd, vs.sin())
+            }
+
+            VfpuAluKind::VasinS => {
+                let vs = vfpu.read_vector::<1>(vs);
+                vfpu.write_vector(vd, vs.asin());
+            }
+            VfpuAluKind::VasinP => {
+                let vs = vfpu.read_vector::<2>(vs);
+                vfpu.write_vector(vd, vs.asin());
+            }
+            VfpuAluKind::VasinT => {
+                let vs = vfpu.read_vector::<3>(vs);
+                vfpu.write_vector(vd, vs.asin());
+            }
+            VfpuAluKind::VasinQ => {
+                let vs = vfpu.read_vector::<4>(vs);
+                vfpu.write_vector(vd, vs.asin());
+            }
+
+            VfpuAluKind::VavgP => {
+                let vs = vfpu.read_vector::<2>(vs);
+                vfpu.write_vector(vd, Vector([vs.avg()]));
+            }
+            VfpuAluKind::VavgT => {
+                let vs = vfpu.read_vector::<3>(vs);
+                vfpu.write_vector(vd, Vector([vs.avg()]));
+            }
+            VfpuAluKind::VavgQ => {
+                let vs = vfpu.read_vector::<4>(vs);
+                vfpu.write_vector(vd, Vector([vs.avg()]));
             }
 
             VfpuAluKind::VrcpS => {
@@ -515,7 +596,7 @@ impl<M: crate::Memory> Interpreter<'_, M> {
                 )
             }
 
-            _ => todo!("Unhandled VFPU ALU operation: {:?}", op),
+            _ => tracing::error!("Unhandled VFPU ALU operation: {:?}", op),
         }
     }
 
@@ -583,6 +664,15 @@ impl<M: crate::Memory> Interpreter<'_, M> {
                 self.cpu.set_gpr(instr.rt(), value.to_bits())
             }
 
+            VfpuMiscKind::Bvf | VfpuMiscKind::Bvfl if !self.cpu.vfpu.condition(instr.vcc()) => {
+                self.jump(self.cpu.pc.wrapping_add_signed(instr.offset()))
+            }
+            VfpuMiscKind::Bvt | VfpuMiscKind::Bvtl if self.cpu.vfpu.condition(instr.vcc()) => {
+                self.jump(self.cpu.pc.wrapping_add_signed(instr.offset()))
+            }
+            VfpuMiscKind::Bvfl | VfpuMiscKind::Bvtl => self.skip_delay_slot(),
+            VfpuMiscKind::Bvf | VfpuMiscKind::Bvt => {}
+
             VfpuMiscKind::ViimS => self.cpu.vfpu.write_vector(
                 Register::from(instr.vt()),
                 Vector([instr.imm16() as f32; 1]),
@@ -592,7 +682,7 @@ impl<M: crate::Memory> Interpreter<'_, M> {
                 Vector([half::f16::from_bits(instr.uimm()).to_f32()]),
             ),
 
-            _ => todo!("Unhandled VFPU MISC operation: {:?}", op),
+            _ => tracing::error!("Unhandled VFPU MISC operation: {:?}", op),
         }
     }
 }
