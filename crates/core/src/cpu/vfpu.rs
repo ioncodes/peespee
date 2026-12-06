@@ -217,22 +217,16 @@ impl<const N: usize> Vector<N> {
         Self(std::array::from_fn(|index| self.0[index] - other.0[index]))
     }
 
-    pub fn rotate(self, other: Self) -> Self {
-        Self(std::array::from_fn(|index| {
-            let mut result = 0.0;
-            for i in 0..N {
-                result += self.0[i] * other.0[(i + index) % N];
-            }
-            result
-        }))
+    pub fn sin(self) -> Self {
+        Self(std::array::from_fn(|index| self.0[index].sin()))
+    }
+
+    pub fn cos(self) -> Self {
+        Self(std::array::from_fn(|index| self.0[index].cos()))
     }
 
     pub fn saturate(self, min: f32, max: f32) -> Self {
         Self(std::array::from_fn(|index| self.0[index].max(min).min(max)))
-    }
-
-    pub fn truncate(self) -> Self {
-        Self(std::array::from_fn(|index| self.0[index].trunc()))
     }
 
     pub fn ceiling(self) -> Self {
@@ -245,6 +239,26 @@ impl<const N: usize> Vector<N> {
 
     pub fn map<F: FnMut(f32) -> f32>(&self, mut f: F) -> Self {
         Self(std::array::from_fn(|index| f(self.0[index])))
+    }
+
+    pub fn rotation(angle: f32, control: RotationControl) -> Self {
+        let radians = angle * std::f32::consts::FRAC_PI_2;
+        let (mut sin, cos) = radians.sin_cos();
+
+        let sin_lane = control.sin_lane() as usize;
+        let cos_lane = control.cos_lane() as usize;
+        let negate_sin = control.negate_sin();
+
+        if negate_sin {
+            sin *= -1.0;
+        }
+
+        Self(std::array::from_fn(|lane| match lane {
+            lane if lane == cos_lane => cos,
+            _ if sin_lane == cos_lane => sin,
+            lane if lane == sin_lane => sin,
+            _ => 0.0,
+        }))
     }
 }
 
@@ -485,4 +499,14 @@ impl std::ops::IndexMut<usize> for ControlRegisters {
     fn index_mut(&mut self, index: usize) -> &mut Self::Output {
         &mut self.0[index]
     }
+}
+
+#[chapa::bitfield(u8, order = lsb0)]
+pub(super) struct RotationControl {
+    #[bits(1..=0)]
+    pub(super) cos_lane: u8,
+    #[bits(3..=2)]
+    pub(super) sin_lane: u8,
+    #[bits(4)]
+    pub(super) negate_sin: bool,
 }

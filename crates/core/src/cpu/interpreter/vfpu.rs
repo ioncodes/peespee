@@ -1,6 +1,6 @@
 use super::Interpreter;
 use crate::cpu::decoder::{Instruction, VfpuAluKind, VfpuMiscKind};
-use crate::cpu::vfpu::{Condition, Matrix, Register, Vector};
+use crate::cpu::vfpu::{Condition, Matrix, Register, RotationControl, Vector};
 
 impl<M: crate::Memory> Interpreter<'_, M> {
     pub(super) fn execute_vfpu_alu(&mut self, op: VfpuAluKind, instr: Instruction) {
@@ -154,22 +154,6 @@ impl<M: crate::Memory> Interpreter<'_, M> {
                 let vs = vfpu.read_vector::<4>(vs);
                 let vt = vfpu.read_vector::<4>(vt);
                 vfpu.write_vector(vd, vs.max(vt))
-            }
-
-            VfpuAluKind::VrotP => {
-                let vs = vfpu.read_vector::<2>(vs);
-                let vt = vfpu.read_vector::<2>(vt);
-                vfpu.write_vector(vd, vs.rotate(vt))
-            }
-            VfpuAluKind::VrotT => {
-                let vs = vfpu.read_vector::<3>(vs);
-                let vt = vfpu.read_vector::<3>(vt);
-                vfpu.write_vector(vd, vs.rotate(vt))
-            }
-            VfpuAluKind::VrotQ => {
-                let vs = vfpu.read_vector::<4>(vs);
-                let vt = vfpu.read_vector::<4>(vt);
-                vfpu.write_vector(vd, vs.rotate(vt))
             }
 
             VfpuAluKind::VabsS => {
@@ -515,6 +499,28 @@ impl<M: crate::Memory> Interpreter<'_, M> {
             VfpuAluKind::Vf2iuQ => {
                 let vs = vfpu.read_vector::<4>(vs);
                 vfpu.write_vector(vd, vs.ceiling());
+            }
+
+            VfpuAluKind::VrotP => {
+                let angle = vfpu.read_vector::<1>(vs).0[0];
+                vfpu.write_vector(
+                    vd,
+                    Vector::<2>::rotation(angle, RotationControl::from(instr.rotation())),
+                )
+            }
+            VfpuAluKind::VrotT => {
+                let angle = vfpu.read_vector::<1>(vs).0[0];
+                vfpu.write_vector(
+                    vd,
+                    Vector::<3>::rotation(angle, RotationControl::from(instr.rotation())),
+                )
+            }
+            VfpuAluKind::VrotQ => {
+                let angle = vfpu.read_vector::<1>(vs).0[0];
+                vfpu.write_vector(
+                    vd,
+                    Vector::<4>::rotation(angle, RotationControl::from(instr.rotation())),
+                )
             }
 
             _ => todo!("Unhandled VFPU ALU operation: {:?}", op),
