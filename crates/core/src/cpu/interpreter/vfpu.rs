@@ -403,29 +403,25 @@ impl<M: crate::Memory> Interpreter<'_, M> {
             VfpuAluKind::Vf2izS => {
                 let result = vfpu
                     .read_vector::<1>(vs)
-                    .scale(2.0f32.powi(instr.scale() as i32))
-                    .map(|x| f32::from_bits(x as i32 as u32));
+                    .float_to_int(instr.scale(), f32::trunc);
                 vfpu.write_vector(vd, result);
             }
             VfpuAluKind::Vf2izP => {
                 let result = vfpu
                     .read_vector::<2>(vs)
-                    .scale(2.0f32.powi(instr.scale() as i32))
-                    .map(|x| f32::from_bits(x as i32 as u32));
+                    .float_to_int(instr.scale(), f32::trunc);
                 vfpu.write_vector(vd, result);
             }
             VfpuAluKind::Vf2izT => {
                 let result = vfpu
                     .read_vector::<3>(vs)
-                    .scale(2.0f32.powi(instr.scale() as i32))
-                    .map(|x| f32::from_bits(x as i32 as u32));
+                    .float_to_int(instr.scale(), f32::trunc);
                 vfpu.write_vector(vd, result);
             }
             VfpuAluKind::Vf2izQ => {
                 let result = vfpu
                     .read_vector::<4>(vs)
-                    .scale(2.0f32.powi(instr.scale() as i32))
-                    .map(|x| f32::from_bits(x as i32 as u32));
+                    .float_to_int(instr.scale(), f32::trunc);
                 vfpu.write_vector(vd, result);
             }
 
@@ -456,49 +452,45 @@ impl<M: crate::Memory> Interpreter<'_, M> {
             }
 
             VfpuAluKind::Vi2fS => {
-                let result = vfpu
-                    .read_vector::<1>(vs)
-                    .map(|x| x.to_bits() as i32 as f32)
-                    .scale(2.0f32.powi(-(instr.scale() as i32)));
+                let result = vfpu.read_vector::<1>(vs).int_to_float(instr.scale());
                 vfpu.write_vector(vd, result);
             }
             VfpuAluKind::Vi2fP => {
-                let result = vfpu
-                    .read_vector::<2>(vs)
-                    .map(|x| x.to_bits() as i32 as f32)
-                    .scale(2.0f32.powi(-(instr.scale() as i32)));
+                let result = vfpu.read_vector::<2>(vs).int_to_float(instr.scale());
                 vfpu.write_vector(vd, result);
             }
             VfpuAluKind::Vi2fT => {
-                let result = vfpu
-                    .read_vector::<3>(vs)
-                    .map(|x| x.to_bits() as i32 as f32)
-                    .scale(2.0f32.powi(-(instr.scale() as i32)));
+                let result = vfpu.read_vector::<3>(vs).int_to_float(instr.scale());
                 vfpu.write_vector(vd, result);
             }
             VfpuAluKind::Vi2fQ => {
-                let result = vfpu
-                    .read_vector::<4>(vs)
-                    .map(|x| x.to_bits() as i32 as f32)
-                    .scale(2.0f32.powi(-(instr.scale() as i32)));
+                let result = vfpu.read_vector::<4>(vs).int_to_float(instr.scale());
                 vfpu.write_vector(vd, result);
             }
 
             VfpuAluKind::Vf2iuS => {
-                let vs = vfpu.read_vector::<1>(vs);
-                vfpu.write_vector(vd, vs.ceiling());
+                let result = vfpu
+                    .read_vector::<1>(vs)
+                    .float_to_int(instr.scale(), f32::ceil);
+                vfpu.write_vector(vd, result);
             }
             VfpuAluKind::Vf2iuP => {
-                let vs = vfpu.read_vector::<2>(vs);
-                vfpu.write_vector(vd, vs.ceiling());
+                let result = vfpu
+                    .read_vector::<2>(vs)
+                    .float_to_int(instr.scale(), f32::ceil);
+                vfpu.write_vector(vd, result);
             }
             VfpuAluKind::Vf2iuT => {
-                let vs = vfpu.read_vector::<3>(vs);
-                vfpu.write_vector(vd, vs.ceiling());
+                let result = vfpu
+                    .read_vector::<3>(vs)
+                    .float_to_int(instr.scale(), f32::ceil);
+                vfpu.write_vector(vd, result);
             }
             VfpuAluKind::Vf2iuQ => {
-                let vs = vfpu.read_vector::<4>(vs);
-                vfpu.write_vector(vd, vs.ceiling());
+                let result = vfpu
+                    .read_vector::<4>(vs)
+                    .float_to_int(instr.scale(), f32::ceil);
+                vfpu.write_vector(vd, result);
             }
 
             VfpuAluKind::VrotP => {

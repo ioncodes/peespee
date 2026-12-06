@@ -184,7 +184,7 @@ impl<const N: usize> Vector<N> {
     }
 
     pub fn abs(self) -> Self {
-        Self(std::array::from_fn(|index| self.0[index].abs()))
+        Self(self.0.map(f32::abs))
     }
 
     pub fn max(self, other: Self) -> Self {
@@ -202,11 +202,11 @@ impl<const N: usize> Vector<N> {
     }
 
     pub fn sqrt_reciprocal(self) -> Self {
-        Self(std::array::from_fn(|index| 1.0 / self.0[index].sqrt()))
+        Self(self.0.map(|x| 1.0 / x.sqrt()))
     }
 
     pub fn reciprocal(self) -> Self {
-        Self(std::array::from_fn(|index| 1.0 / self.0[index]))
+        Self(self.0.map(|x| 1.0 / x))
     }
 
     pub fn add(self, other: Self) -> Self {
@@ -217,28 +217,21 @@ impl<const N: usize> Vector<N> {
         Self(std::array::from_fn(|index| self.0[index] - other.0[index]))
     }
 
-    pub fn sin(self) -> Self {
-        Self(std::array::from_fn(|index| self.0[index].sin()))
-    }
-
-    pub fn cos(self) -> Self {
-        Self(std::array::from_fn(|index| self.0[index].cos()))
-    }
-
     pub fn saturate(self, min: f32, max: f32) -> Self {
-        Self(std::array::from_fn(|index| self.0[index].max(min).min(max)))
-    }
-
-    pub fn ceiling(self) -> Self {
-        Self(std::array::from_fn(|index| self.0[index].ceil()))
+        Self(self.0.map(|x| x.max(min).min(max)))
     }
 
     pub fn sum(self) -> f32 {
         self.0.iter().sum()
     }
 
-    pub fn map<F: FnMut(f32) -> f32>(&self, mut f: F) -> Self {
-        Self(std::array::from_fn(|index| f(self.0[index])))
+    pub fn int_to_float(self, scale: u8) -> Self {
+        Self(self.0.map(|x| x.to_bits() as i32 as f32)).scale(2.0f32.powi(-(scale as i32)))
+    }
+
+    pub fn float_to_int(self, scale: u8, round: fn(f32) -> f32) -> Self {
+        let scaled = self.scale(2.0f32.powi(scale as i32));
+        Self(scaled.0.map(|x| f32::from_bits(round(x) as i32 as u32)))
     }
 
     pub fn rotation(angle: f32, control: RotationControl) -> Self {
