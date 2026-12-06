@@ -142,6 +142,7 @@ fn decode_texture(memory: &Mmio, texture: &TextureState) -> Vec<[u8; 4]> {
         TexturePixelFormat::Color8888 => bytemuck::cast_slice(&unswizzled).to_vec(),
         TexturePixelFormat::Color5551 => decode_color5551(&unswizzled),
         TexturePixelFormat::Color5650 => decode_color5650(&unswizzled),
+        TexturePixelFormat::Color4444 => decode_color4444(&unswizzled),
         TexturePixelFormat::Index4 | TexturePixelFormat::Index8 => {
             let indices = match texture.format {
                 TexturePixelFormat::Index4 => unswizzled
@@ -156,7 +157,7 @@ fn decode_texture(memory: &Mmio, texture: &TextureState) -> Vec<[u8; 4]> {
                 ColorFormat::Color8888 => bytemuck::cast_slice(&clut.data),
                 ColorFormat::Color5551 => &decode_color5551(&clut.data),
                 ColorFormat::Color5650 => &decode_color5650(&clut.data),
-                format => unimplemented!("unsupported CLUT format {format:?}"),
+                ColorFormat::Color4444 => &decode_color4444(&clut.data),
             };
 
             indices
@@ -200,6 +201,21 @@ fn decode_color5650(linear: &[u8]) -> Vec<[u8; 4]> {
                 (((color >> 5) & 0x3F) as u8) << 2,
                 (((color >> 11) & 0x1F) as u8) << 3,
                 255,
+            ]
+        })
+        .collect()
+}
+
+fn decode_color4444(linear: &[u8]) -> Vec<[u8; 4]> {
+    linear
+        .chunks_exact(2)
+        .map(|color| {
+            let color = u16::from_le_bytes([color[0], color[1]]);
+            [
+                (((color >> 0) & 0x0F) as u8) << 4,
+                (((color >> 4) & 0x0F) as u8) << 4,
+                (((color >> 8) & 0x0F) as u8) << 4,
+                (((color >> 12) & 0x0F) as u8) << 4,
             ]
         })
         .collect()

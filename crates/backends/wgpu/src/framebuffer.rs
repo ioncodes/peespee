@@ -120,12 +120,16 @@ impl Upload {
         stride: u32,
     ) {
         let bytes_per_row = DISPLAY_WIDTH * 4;
-        for (y, row) in self
-            .bytes
-            .chunks_exact_mut(bytes_per_row as usize)
-            .enumerate()
-        {
-            memory.read(address.wrapping_add(y * (stride * 4) as usize), row);
+        if address == Address::NULL {
+            self.bytes.fill(0);
+        } else {
+            for (y, row) in self
+                .bytes
+                .chunks_exact_mut(bytes_per_row as usize)
+                .enumerate()
+            {
+                memory.read(address.wrapping_add(y * (stride * 4) as usize), row);
+            }
         }
 
         queue.write_texture(
