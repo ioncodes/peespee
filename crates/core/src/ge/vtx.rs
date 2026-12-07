@@ -85,6 +85,26 @@ impl State {
                 VertexColorType::Reserved => [0; 4],
             };
 
+            // TODO: lol
+            match vertex_type.nt() {
+                NormalType::Fixed8 => {
+                    cursor.read8();
+                    cursor.read8();
+                    cursor.read8();
+                }
+                NormalType::Fixed16 => {
+                    cursor.read16();
+                    cursor.read16();
+                    cursor.read16();
+                }
+                NormalType::Float32 => {
+                    cursor.read32();
+                    cursor.read32();
+                    cursor.read32();
+                }
+                _ => {}
+            }
+
             let mut position = match vertex_type.vt() {
                 ModelCoordinateType::Fixed8 if vertex_type.tru() == TransformMode::Normal => [
                     cursor.read8() as i8 as f32 / FIXED8_SCALE,
