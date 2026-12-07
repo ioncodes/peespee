@@ -1,8 +1,25 @@
-use crate::{Address, Psp};
+use crate::{Address, Memory, Psp};
 
-const SCE_ATRAC_ERROR_UNKNOWN_FORMAT: u32 = 0x80630006;
+const SCE_ATRAC_ALLDATA_IS_ON_MEMORY: i32 = -1;
 
-pub fn set_data_and_get_id(_psp: &mut Psp, _buffer: Address, _size: u32) -> u32 {
-    tracing::error!("ATRAC data refused");
-    SCE_ATRAC_ERROR_UNKNOWN_FORMAT
+pub fn get_remain_frame(psp: &mut Psp, _id: u32, remain_frame: Address) -> u32 {
+    psp.mmio
+        .write32(remain_frame, SCE_ATRAC_ALLDATA_IS_ON_MEMORY as u32);
+    0
+}
+
+pub fn decode_data(
+    psp: &mut Psp,
+    _id: u32,
+    _output: Address,
+    samples: Address,
+    finished: Address,
+    remain_frame: Address,
+) -> u32 {
+    tracing::error!("ATRAC decoding skipped");
+    psp.mmio.write32(samples, 0);
+    psp.mmio.write32(finished, 1);
+    psp.mmio
+        .write32(remain_frame, SCE_ATRAC_ALLDATA_IS_ON_MEMORY as u32);
+    0
 }

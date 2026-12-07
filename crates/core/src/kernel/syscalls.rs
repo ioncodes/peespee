@@ -156,7 +156,8 @@ pub(crate) fn dispatch(psp: &mut Psp, code: u32) {
         SCE_PSMF_PLAYER_CREATE => mpeg::create_psmf_player.invoke(psp),
 
         // atrac
-        SCE_ATRAC_SET_DATA_AND_GET_ID => atrac::set_data_and_get_id.invoke(psp),
+        SCE_ATRAC_GET_REMAIN_FRAME => atrac::get_remain_frame.invoke(psp),
+        SCE_ATRAC_DECODE_DATA => atrac::decode_data.invoke(psp),
 
         // interrupts
         SCE_KERNEL_REGISTER_SUB_INTR_HANDLER => intr::register_interrupt_handler.invoke(psp),
