@@ -10,7 +10,7 @@ use super::{
 use crate::audio::AudioFormat;
 use crate::cpu::{REG_A0, REG_V0, REG_V1};
 use crate::format::Prx;
-use crate::kernel::hle::{dma, event, intr, mpeg, umd};
+use crate::kernel::hle::{atrac, dma, event, intr, mpeg, umd};
 use crate::{Address, Cpu, Memory, Psp};
 
 const JR_RA: u32 = 0x03E0_0008;
@@ -154,6 +154,9 @@ pub(crate) fn dispatch(psp: &mut Psp, code: u32) {
         SCE_MPEG_RINGBUFFER_CONSTRUCT => mpeg::create_ringbuffer.invoke(psp),
         SCE_MPEG_RINGBUFFER_AVAILABLE_SIZE => mpeg::ringbuffer_available_size.invoke(psp),
         SCE_PSMF_PLAYER_CREATE => mpeg::create_psmf_player.invoke(psp),
+
+        // atrac
+        SCE_ATRAC_SET_DATA_AND_GET_ID => atrac::set_data_and_get_id.invoke(psp),
 
         // interrupts
         SCE_KERNEL_REGISTER_SUB_INTR_HANDLER => intr::register_interrupt_handler.invoke(psp),

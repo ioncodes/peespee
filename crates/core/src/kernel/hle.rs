@@ -1,4 +1,5 @@
 pub(crate) mod alloc;
+pub(crate) mod atrac;
 pub(crate) mod audio;
 pub(crate) mod callbacks;
 pub(crate) mod display;
