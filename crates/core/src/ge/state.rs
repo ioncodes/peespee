@@ -24,6 +24,8 @@ pub(super) struct State {
     pub(super) view_matrix: MatrixUpload<3>,
     pub(super) perspective_matrix: MatrixUpload<4>,
 
+    pub(super) bones: BoneUpload,
+
     pub(super) bounding_box_visible: bool,
 
     clut: Vec<u8>,
@@ -42,6 +44,8 @@ impl State {
             view_matrix: MatrixUpload::new(Mat4::IDENTITY, 0),
             perspective_matrix: MatrixUpload::new(Mat4::IDENTITY, 0),
 
+            bones: BoneUpload::new(),
+
             bounding_box_visible: false,
 
             clut: vec![0; CLUT_SIZE],
@@ -57,6 +61,13 @@ impl State {
             Opcode::SetBoundingBox => {
                 // TODO: do actual check
                 self.bounding_box_visible = cmd.bbox_count() != 0;
+            }
+
+            Opcode::SetBoneMatrixNumber => {
+                self.bones.index = cmd.bonen_num() as usize;
+            }
+            Opcode::SetBoneMatrixData => {
+                self.bones.write(f32::from_bits(cmd.bone() << 8));
             }
 
             Opcode::SetWorldMatrixNumber => {
@@ -298,6 +309,30 @@ impl<const ROWS: usize> MatrixUpload<ROWS> {
 
     pub fn write(&mut self, value: f32) {
         self.matrix.col_mut(self.index / ROWS)[self.index % ROWS] = value;
+        self.index += 1;
+    }
+}
+
+pub(super) struct BoneUpload {
+    pub(super) matrices: [Mat4; Self::BONE_COUNT],
+    pub(super) index: usize,
+}
+
+impl BoneUpload {
+    const BONE_COUNT: usize = 8;
+    const BONE_ELEMENTS: usize = 12;
+
+    pub fn new() -> Self {
+        Self {
+            matrices: [Mat4::IDENTITY; Self::BONE_COUNT],
+            index: 0,
+        }
+    }
+
+    pub fn write(&mut self, value: f32) {
+        let bone = self.index / Self::BONE_ELEMENTS;
+        let element = self.index % Self::BONE_ELEMENTS;
+        self.matrices[bone].col_mut(element / 3)[element % 3] = value;
         self.index += 1;
     }
 }

@@ -50,6 +50,20 @@ impl State {
         for _ in 0..count {
             let mut cursor = VertexCursor::new(memory, self.vertex_address);
 
+            let mut weights = [0.0; 8];
+            for idx in 0..=vertex_type.wc() {
+                match vertex_type.wt() {
+                    WeightType::None => {}
+                    WeightType::Fixed8 => {
+                        weights[idx as usize] = cursor.read8() as f32 / FIXED8_SCALE
+                    }
+                    WeightType::Fixed16 => {
+                        weights[idx as usize] = cursor.read16() as f32 / FIXED16_SCALE
+                    }
+                    WeightType::Float32 => weights[idx as usize] = f32::from_bits(cursor.read32()),
+                }
+            }
+
             let mut uv = match vertex_type.tt() {
                 TextureCoordinateType::Fixed8 if vertex_type.tru() == TransformMode::Through => {
                     [cursor.read8() as f32, cursor.read8() as f32]
@@ -132,6 +146,17 @@ impl State {
                 ],
                 _ => [0.0, 0.0, 0.0, 1.0],
             };
+
+            if vertex_type.wt() != WeightType::None {
+                let mut p = Vec3::ZERO;
+                let model = Vec3::new(position[0], position[1], position[2]);
+
+                for i in 0..=vertex_type.wc() as usize {
+                    p += weights[i] * self.bones.matrices[i].transform_point3(model);
+                }
+                
+                position = [p.x, p.y, p.z, 1.0];
+            }
 
             if vertex_type.tru() != TransformMode::Through {
                 position = self.transform_vertex(position.into()).into();
