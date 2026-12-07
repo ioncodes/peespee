@@ -510,9 +510,11 @@ impl<M: crate::Memory> Interpreter<'_, M> {
                 let vs = vfpu.read_vector::<4>(vs);
                 let mut packed: u32 = 0;
                 for i in 0..4 {
-                    packed |= (vs.0[i] as u32) << (i * 8);
+                    let value = vs.0[i].to_bits() as i32;
+                    let byte = if value < 0 { 0 } else { (value >> 23) as u32 };
+                    packed |= byte << (i * 8);
                 }
-                vfpu.write_vector(vd, Vector([packed as f32]));
+                vfpu.write_vector(vd, Vector([f32::from_bits(packed)]));
             }
 
             VfpuAluKind::Vi2usP => {
