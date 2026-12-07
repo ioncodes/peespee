@@ -1384,6 +1384,17 @@ pub enum ColorFormat {
     Color8888 = 0b11,
 }
 
+impl ColorFormat {
+    pub fn expand(self, color: u16) -> [u8; 4] {
+        match self {
+            ColorFormat::Color5650 => PackedColor5650::from(color).rgba(),
+            ColorFormat::Color5551 => PackedColor5551::from(color).rgba(),
+            ColorFormat::Color4444 => PackedColor4444::from(color).rgba(),
+            ColorFormat::Color8888 => unreachable!("8888 colors are 32 bits wide"),
+        }
+    }
+}
+
 #[chapa::bitenum]
 #[derive(Debug, PartialEq, Eq)]
 pub enum MagnifyingFilter {
@@ -1564,4 +1575,75 @@ pub enum TransferPixelFormat {
     #[fallback]
     Color16 = 0,
     Color32 = 1,
+}
+
+#[chapa::bitfield(u16, order = lsb0)]
+pub struct PackedColor5650 {
+    #[bits(4..=0)]
+    pub r: u8,
+    #[bits(10..=5)]
+    pub g: u8,
+    #[bits(15..=11)]
+    pub b: u8,
+}
+
+impl PackedColor5650 {
+    pub fn rgba(self) -> [u8; 4] {
+        [
+            widen(self.r(), 5),
+            widen(self.g(), 6),
+            widen(self.b(), 5),
+            u8::MAX,
+        ]
+    }
+}
+
+#[chapa::bitfield(u16, order = lsb0)]
+pub struct PackedColor5551 {
+    #[bits(4..=0)]
+    pub r: u8,
+    #[bits(9..=5)]
+    pub g: u8,
+    #[bits(14..=10)]
+    pub b: u8,
+    #[bits(15)]
+    pub a: bool,
+}
+
+impl PackedColor5551 {
+    pub fn rgba(self) -> [u8; 4] {
+        [
+            widen(self.r(), 5),
+            widen(self.g(), 5),
+            widen(self.b(), 5),
+            if self.a() { u8::MAX } else { 0 },
+        ]
+    }
+}
+
+#[chapa::bitfield(u16, order = lsb0)]
+pub struct PackedColor4444 {
+    #[bits(3..=0)]
+    pub r: u8,
+    #[bits(7..=4)]
+    pub g: u8,
+    #[bits(11..=8)]
+    pub b: u8,
+    #[bits(15..=12)]
+    pub a: u8,
+}
+
+impl PackedColor4444 {
+    pub fn rgba(self) -> [u8; 4] {
+        [
+            widen(self.r(), 4),
+            widen(self.g(), 4),
+            widen(self.b(), 4),
+            widen(self.a(), 4),
+        ]
+    }
+}
+
+fn widen(value: u8, bits: u32) -> u8 {
+    (value << (8 - bits)) | (value >> (2 * bits - 8))
 }

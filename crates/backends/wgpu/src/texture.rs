@@ -140,9 +140,9 @@ fn decode_texture(memory: &Mmio, texture: &TextureState) -> Vec<[u8; 4]> {
 
     let mut texels: Vec<[u8; 4]> = match texture.format {
         TexturePixelFormat::Color8888 => bytemuck::cast_slice(&unswizzled).to_vec(),
-        TexturePixelFormat::Color5551 => decode_color5551(&unswizzled),
-        TexturePixelFormat::Color5650 => decode_color5650(&unswizzled),
-        TexturePixelFormat::Color4444 => decode_color4444(&unswizzled),
+        TexturePixelFormat::Color5551 => decode_colors(&unswizzled, ColorFormat::Color5551),
+        TexturePixelFormat::Color5650 => decode_colors(&unswizzled, ColorFormat::Color5650),
+        TexturePixelFormat::Color4444 => decode_colors(&unswizzled, ColorFormat::Color4444),
         TexturePixelFormat::Index4 | TexturePixelFormat::Index8 => {
             let indices = match texture.format {
                 TexturePixelFormat::Index4 => unswizzled
@@ -155,9 +155,7 @@ fn decode_texture(memory: &Mmio, texture: &TextureState) -> Vec<[u8; 4]> {
             let clut = texture.clut.as_ref().expect("missing CLUT");
             let palette: &[[u8; 4]] = match clut.format {
                 ColorFormat::Color8888 => bytemuck::cast_slice(&clut.data),
-                ColorFormat::Color5551 => &decode_color5551(&clut.data),
-                ColorFormat::Color5650 => &decode_color5650(&clut.data),
-                ColorFormat::Color4444 => &decode_color4444(&clut.data),
+                format => &decode_colors(&clut.data, format),
             };
 
             indices
@@ -176,47 +174,9 @@ fn decode_texture(memory: &Mmio, texture: &TextureState) -> Vec<[u8; 4]> {
         .collect()
 }
 
-fn decode_color5551(linear: &[u8]) -> Vec<[u8; 4]> {
+fn decode_colors(linear: &[u8], format: ColorFormat) -> Vec<[u8; 4]> {
     linear
         .chunks_exact(2)
-        .map(|color| {
-            let color = u16::from_le_bytes([color[0], color[1]]);
-            [
-                (((color >> 0) & 0x1F) as u8) << 3,
-                (((color >> 5) & 0x1F) as u8) << 3,
-                (((color >> 10) & 0x1F) as u8) << 3,
-                (((color >> 15) & 0x01) as u8) * 255,
-            ]
-        })
-        .collect()
-}
-
-fn decode_color5650(linear: &[u8]) -> Vec<[u8; 4]> {
-    linear
-        .chunks_exact(2)
-        .map(|color| {
-            let color = u16::from_le_bytes([color[0], color[1]]);
-            [
-                (((color >> 0) & 0x1F) as u8) << 3,
-                (((color >> 5) & 0x3F) as u8) << 2,
-                (((color >> 11) & 0x1F) as u8) << 3,
-                255,
-            ]
-        })
-        .collect()
-}
-
-fn decode_color4444(linear: &[u8]) -> Vec<[u8; 4]> {
-    linear
-        .chunks_exact(2)
-        .map(|color| {
-            let color = u16::from_le_bytes([color[0], color[1]]);
-            [
-                (((color >> 0) & 0x0F) as u8) << 4,
-                (((color >> 4) & 0x0F) as u8) << 4,
-                (((color >> 8) & 0x0F) as u8) << 4,
-                (((color >> 12) & 0x0F) as u8) << 4,
-            ]
-        })
+        .map(|color| format.expand(u16::from_le_bytes([color[0], color[1]])))
         .collect()
 }

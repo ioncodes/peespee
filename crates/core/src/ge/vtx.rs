@@ -1,12 +1,15 @@
 use glam::{Vec3, Vec4};
 
 use crate::ge::cmd::{
-    IndexType, ModelCoordinateType, NormalType, Opcode, TextureCoordinateType, TransformMode,
-    VertexColorType, WeightType,
+    IndexType, ModelCoordinateType, NormalType, Opcode, PackedColor4444, PackedColor5551,
+    PackedColor5650, TextureCoordinateType, TransformMode, VertexColorType, WeightType,
 };
 use crate::ge::render::Vertex;
 use crate::ge::state::State;
 use crate::{Address, Memory};
+
+const FIXED8_SCALE: f32 = 128.0;
+const FIXED16_SCALE: f32 = 32768.0;
 
 impl State {
     pub(super) fn decode_vertices(&mut self, memory: &impl Memory, count: u16) -> Vec<Vertex> {
@@ -23,14 +26,14 @@ impl State {
                     | TextureCoordinateType::Fixed16
                     | TextureCoordinateType::Float32
             )
-            || !matches!(
-                vertex_type.ct(),
-                VertexColorType::None | VertexColorType::Color8888
-            )
+            || vertex_type.ct() == VertexColorType::Reserved
             || !matches!(
                 (vertex_type.vt(), vertex_type.tru()),
-                (ModelCoordinateType::Fixed16, TransformMode::Through)
-                    | (ModelCoordinateType::Float32, _)
+                (ModelCoordinateType::Fixed8, TransformMode::Normal)
+                    | (
+                        ModelCoordinateType::Fixed16 | ModelCoordinateType::Float32,
+                        _
+                    )
             )
         {
             tracing::error!("unsupported vertex type {:?}", vertex_type);
@@ -51,15 +54,16 @@ impl State {
                 TextureCoordinateType::Fixed8 if vertex_type.tru() == TransformMode::Through => {
                     [cursor.read8() as f32, cursor.read8() as f32]
                 }
-                TextureCoordinateType::Fixed8 if vertex_type.tru() == TransformMode::Normal => {
-                    [cursor.read8() as f32 / 128.0, cursor.read8() as f32 / 128.0]
-                }
+                TextureCoordinateType::Fixed8 if vertex_type.tru() == TransformMode::Normal => [
+                    cursor.read8() as f32 / FIXED8_SCALE,
+                    cursor.read8() as f32 / FIXED8_SCALE,
+                ],
                 TextureCoordinateType::Fixed16 if vertex_type.tru() == TransformMode::Through => {
                     [cursor.read16() as f32, cursor.read16() as f32]
                 }
                 TextureCoordinateType::Fixed16 if vertex_type.tru() == TransformMode::Normal => [
-                    cursor.read16() as f32 / 32768.0,
-                    cursor.read16() as f32 / 32768.0,
+                    cursor.read16() as f32 / FIXED16_SCALE,
+                    cursor.read16() as f32 / FIXED16_SCALE,
                 ],
                 TextureCoordinateType::Float32 => [
                     f32::from_bits(cursor.read32()),
@@ -75,14 +79,29 @@ impl State {
                     [color.r(), color.g(), color.b(), alpha.a()]
                 }
                 VertexColorType::Color8888 => cursor.read32().to_le_bytes(),
-                _ => [0, 0, 0, 0],
+                VertexColorType::Color5650 => PackedColor5650::from(cursor.read16()).rgba(),
+                VertexColorType::Color5551 => PackedColor5551::from(cursor.read16()).rgba(),
+                VertexColorType::Color4444 => PackedColor4444::from(cursor.read16()).rgba(),
+                VertexColorType::Reserved => [0; 4],
             };
 
             let mut position = match vertex_type.vt() {
+                ModelCoordinateType::Fixed8 if vertex_type.tru() == TransformMode::Normal => [
+                    cursor.read8() as i8 as f32 / FIXED8_SCALE,
+                    cursor.read8() as i8 as f32 / FIXED8_SCALE,
+                    cursor.read8() as i8 as f32 / FIXED8_SCALE,
+                    1.0,
+                ],
                 ModelCoordinateType::Fixed16 if vertex_type.tru() == TransformMode::Through => [
                     cursor.read16() as i16 as f32,
                     cursor.read16() as i16 as f32,
                     cursor.read16() as f32,
+                    1.0,
+                ],
+                ModelCoordinateType::Fixed16 => [
+                    cursor.read16() as i16 as f32 / FIXED16_SCALE,
+                    cursor.read16() as i16 as f32 / FIXED16_SCALE,
+                    cursor.read16() as i16 as f32 / FIXED16_SCALE,
                     1.0,
                 ],
                 ModelCoordinateType::Float32 => [

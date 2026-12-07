@@ -115,6 +115,11 @@ impl GraphicsEngine {
 
             match cmd.opcode() {
                 Opcode::Jump => list.address = self.state.relative_address(cmd.addr()),
+                Opcode::ConditionalJump => {
+                    if !self.state.bounding_box_visible {
+                        list.address = self.state.relative_address(cmd.addr());
+                    }
+                }
                 Opcode::ListCall => {
                     list.call_stack.push(list.address);
                     list.address = self.state.relative_address(cmd.addr());
@@ -135,7 +140,7 @@ impl GraphicsEngine {
                         });
                     }
                 }
-                Opcode::ConditionalJump | Opcode::SignalInterrupt | Opcode::SetOriginAddress => {
+                Opcode::SignalInterrupt | Opcode::SetOriginAddress => {
                     unimplemented!("{:?} at {}", cmd, command_address)
                 }
                 _ => self.state.process_command(memory, cmd),

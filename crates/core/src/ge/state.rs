@@ -24,6 +24,8 @@ pub(super) struct State {
     pub(super) view_matrix: MatrixUpload<3>,
     pub(super) perspective_matrix: MatrixUpload<4>,
 
+    pub(super) bounding_box_visible: bool,
+
     clut: Vec<u8>,
 
     pub(super) render_commands: Vec<RenderCommand>,
@@ -40,6 +42,8 @@ impl State {
             view_matrix: MatrixUpload::new(Mat4::IDENTITY, 0),
             perspective_matrix: MatrixUpload::new(Mat4::IDENTITY, 0),
 
+            bounding_box_visible: false,
+
             clut: vec![0; CLUT_SIZE],
 
             render_commands: Vec::new(),
@@ -50,6 +54,11 @@ impl State {
         self.registers[cmd.opcode()] = cmd;
 
         match cmd.opcode() {
+            Opcode::SetBoundingBox => {
+                // TODO: do actual check
+                self.bounding_box_visible = cmd.bbox_count() != 0;
+            }
+
             Opcode::SetWorldMatrixNumber => {
                 self.world_matrix.index = cmd.num() as usize;
             }
