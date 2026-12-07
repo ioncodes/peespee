@@ -1,6 +1,7 @@
 use super::Interpreter;
 use crate::cpu::decoder::{Instruction, VfpuAluKind, VfpuMiscKind};
-use crate::cpu::vfpu::{Condition, Matrix, Register, RotationControl, Vector};
+use crate::cpu::vfpu::math::{Matrix, RotationControl, Vector};
+use crate::cpu::vfpu::{Condition, Register};
 
 impl<M: crate::Memory> Interpreter<'_, M> {
     pub(super) fn execute_vfpu_alu(&mut self, op: VfpuAluKind, instr: Instruction) {
@@ -22,17 +23,21 @@ impl<M: crate::Memory> Interpreter<'_, M> {
             VfpuAluKind::VmoneP => vfpu.write_matrix(vd, Matrix::<2>::ONE),
             VfpuAluKind::VmzeroP => vfpu.write_matrix(vd, Matrix::<2>::ZERO),
 
-            VfpuAluKind::VidtQ => vfpu.write_vector(vd, Vector::<4>::unit(vd.index() as usize)),
-            VfpuAluKind::VoneQ => vfpu.write_vector(vd, Vector::<4>::ONE),
-            VfpuAluKind::VzeroQ => vfpu.write_vector(vd, Vector::<4>::ZERO),
-            VfpuAluKind::VoneT => vfpu.write_vector(vd, Vector::<3>::ONE),
-            VfpuAluKind::VzeroT => vfpu.write_vector(vd, Vector::<3>::ZERO),
-            VfpuAluKind::VidtP => vfpu.write_vector(vd, Vector::<2>::unit(vd.index() as usize % 2)),
-            VfpuAluKind::VoneP => vfpu.write_vector(vd, Vector::<2>::ONE),
-            VfpuAluKind::VzeroP => vfpu.write_vector(vd, Vector::<2>::ZERO),
+            VfpuAluKind::VidtQ => {
+                vfpu.write_destination(vd, Vector::<4>::unit(vd.index() as usize))
+            }
+            VfpuAluKind::VoneQ => vfpu.write_destination(vd, Vector::<4>::ONE),
+            VfpuAluKind::VzeroQ => vfpu.write_destination(vd, Vector::<4>::ZERO),
+            VfpuAluKind::VoneT => vfpu.write_destination(vd, Vector::<3>::ONE),
+            VfpuAluKind::VzeroT => vfpu.write_destination(vd, Vector::<3>::ZERO),
+            VfpuAluKind::VidtP => {
+                vfpu.write_destination(vd, Vector::<2>::unit(vd.index() as usize % 2))
+            }
+            VfpuAluKind::VoneP => vfpu.write_destination(vd, Vector::<2>::ONE),
+            VfpuAluKind::VzeroP => vfpu.write_destination(vd, Vector::<2>::ZERO),
 
-            VfpuAluKind::VoneS => vfpu.write_vector(vd, Vector::<1>::ONE),
-            VfpuAluKind::VzeroS => vfpu.write_vector(vd, Vector::<1>::ZERO),
+            VfpuAluKind::VoneS => vfpu.write_destination(vd, Vector::<1>::ONE),
+            VfpuAluKind::VzeroS => vfpu.write_destination(vd, Vector::<1>::ZERO),
 
             VfpuAluKind::VmmulP => {
                 let vt = vfpu.read_matrix::<2>(vt);
@@ -51,176 +56,182 @@ impl<M: crate::Memory> Interpreter<'_, M> {
             }
 
             VfpuAluKind::VmulS => {
-                let vs = vfpu.read_vector::<1>(vs);
-                let vt = vfpu.read_vector(vt);
-                vfpu.write_vector(vd, vs.mul(vt))
+                let vs = vfpu.read_source::<1>(vs);
+                let vt = vfpu.read_target(vt);
+                vfpu.write_destination(vd, vs.mul(vt))
             }
             VfpuAluKind::VmulP => {
-                let vs = vfpu.read_vector::<2>(vs);
-                let vt = vfpu.read_vector(vt);
-                vfpu.write_vector(vd, vs.mul(vt))
+                let vs = vfpu.read_source::<2>(vs);
+                let vt = vfpu.read_target(vt);
+                vfpu.write_destination(vd, vs.mul(vt))
             }
             VfpuAluKind::VmulT => {
-                let vs = vfpu.read_vector::<3>(vs);
-                let vt = vfpu.read_vector(vt);
-                vfpu.write_vector(vd, vs.mul(vt))
+                let vs = vfpu.read_source::<3>(vs);
+                let vt = vfpu.read_target(vt);
+                vfpu.write_destination(vd, vs.mul(vt))
             }
             VfpuAluKind::VmulQ => {
-                let vs = vfpu.read_vector::<4>(vs);
-                let vt = vfpu.read_vector(vt);
-                vfpu.write_vector(vd, vs.mul(vt))
+                let vs = vfpu.read_source::<4>(vs);
+                let vt = vfpu.read_target(vt);
+                vfpu.write_destination(vd, vs.mul(vt))
             }
 
             VfpuAluKind::VsclP => {
                 let factor = vfpu.read_vector::<1>(vt).0[0];
-                vfpu.write_vector(vd, vfpu.read_vector::<2>(vs).scale(factor))
+                let vs = vfpu.read_source::<2>(vs);
+                vfpu.write_destination(vd, vs.scale(factor))
             }
             VfpuAluKind::VsclT => {
                 let factor = vfpu.read_vector::<1>(vt).0[0];
-                vfpu.write_vector(vd, vfpu.read_vector::<3>(vs).scale(factor))
+                let vs = vfpu.read_source::<3>(vs);
+                vfpu.write_destination(vd, vs.scale(factor))
             }
             VfpuAluKind::VsclQ => {
                 let factor = vfpu.read_vector::<1>(vt).0[0];
-                vfpu.write_vector(vd, vfpu.read_vector::<4>(vs).scale(factor))
+                let vs = vfpu.read_source::<4>(vs);
+                vfpu.write_destination(vd, vs.scale(factor))
             }
 
             VfpuAluKind::VdotP => {
-                let product = vfpu.read_vector::<2>(vs).dot(vfpu.read_vector(vt));
-                vfpu.write_vector(vd, Vector([product]))
+                let vs = vfpu.read_source::<2>(vs);
+                let product = vs.dot(vfpu.read_target(vt));
+                vfpu.write_destination(vd, Vector([product]))
             }
             VfpuAluKind::VdotT => {
-                let product = vfpu.read_vector::<3>(vs).dot(vfpu.read_vector(vt));
-                vfpu.write_vector(vd, Vector([product]))
+                let vs = vfpu.read_source::<3>(vs);
+                let product = vs.dot(vfpu.read_target(vt));
+                vfpu.write_destination(vd, Vector([product]))
             }
             VfpuAluKind::VdotQ => {
-                let product = vfpu.read_vector::<4>(vs).dot(vfpu.read_vector(vt));
-                vfpu.write_vector(vd, Vector([product]))
+                let vs = vfpu.read_source::<4>(vs);
+                let product = vs.dot(vfpu.read_target(vt));
+                vfpu.write_destination(vd, Vector([product]))
             }
 
             VfpuAluKind::VnegS => {
-                let vs = vfpu.read_vector::<1>(vs);
-                vfpu.write_vector(vd, vs.neg())
+                let vs = vfpu.read_source::<1>(vs);
+                vfpu.write_destination(vd, vs.neg())
             }
             VfpuAluKind::VnegP => {
-                let vs = vfpu.read_vector::<2>(vs);
-                vfpu.write_vector(vd, vs.neg())
+                let vs = vfpu.read_source::<2>(vs);
+                vfpu.write_destination(vd, vs.neg())
             }
             VfpuAluKind::VnegT => {
-                let vs = vfpu.read_vector::<3>(vs);
-                vfpu.write_vector(vd, vs.neg())
+                let vs = vfpu.read_source::<3>(vs);
+                vfpu.write_destination(vd, vs.neg())
             }
             VfpuAluKind::VnegQ => {
-                let vs = vfpu.read_vector::<4>(vs);
-                vfpu.write_vector(vd, vs.neg())
+                let vs = vfpu.read_source::<4>(vs);
+                vfpu.write_destination(vd, vs.neg())
             }
 
             VfpuAluKind::VminS => {
-                let vs = vfpu.read_vector::<1>(vs);
-                let vt = vfpu.read_vector::<1>(vt);
-                vfpu.write_vector(vd, vs.min(vt))
+                let vs = vfpu.read_source::<1>(vs);
+                let vt = vfpu.read_target::<1>(vt);
+                vfpu.write_destination(vd, vs.min(vt))
             }
             VfpuAluKind::VminP => {
-                let vs = vfpu.read_vector::<2>(vs);
-                let vt = vfpu.read_vector::<2>(vt);
-                vfpu.write_vector(vd, vs.min(vt))
+                let vs = vfpu.read_source::<2>(vs);
+                let vt = vfpu.read_target::<2>(vt);
+                vfpu.write_destination(vd, vs.min(vt))
             }
             VfpuAluKind::VminT => {
-                let vs = vfpu.read_vector::<3>(vs);
-                let vt = vfpu.read_vector::<3>(vt);
-                vfpu.write_vector(vd, vs.min(vt))
+                let vs = vfpu.read_source::<3>(vs);
+                let vt = vfpu.read_target::<3>(vt);
+                vfpu.write_destination(vd, vs.min(vt))
             }
             VfpuAluKind::VminQ => {
-                let vs = vfpu.read_vector::<4>(vs);
-                let vt = vfpu.read_vector::<4>(vt);
-                vfpu.write_vector(vd, vs.min(vt))
+                let vs = vfpu.read_source::<4>(vs);
+                let vt = vfpu.read_target::<4>(vt);
+                vfpu.write_destination(vd, vs.min(vt))
             }
 
             VfpuAluKind::VmaxS => {
-                let vs = vfpu.read_vector::<1>(vs);
-                let vt = vfpu.read_vector::<1>(vt);
-                vfpu.write_vector(vd, vs.max(vt))
+                let vs = vfpu.read_source::<1>(vs);
+                let vt = vfpu.read_target::<1>(vt);
+                vfpu.write_destination(vd, vs.max(vt))
             }
             VfpuAluKind::VmaxP => {
-                let vs = vfpu.read_vector::<2>(vs);
-                let vt = vfpu.read_vector::<2>(vt);
-                vfpu.write_vector(vd, vs.max(vt))
+                let vs = vfpu.read_source::<2>(vs);
+                let vt = vfpu.read_target::<2>(vt);
+                vfpu.write_destination(vd, vs.max(vt))
             }
             VfpuAluKind::VmaxT => {
-                let vs = vfpu.read_vector::<3>(vs);
-                let vt = vfpu.read_vector::<3>(vt);
-                vfpu.write_vector(vd, vs.max(vt))
+                let vs = vfpu.read_source::<3>(vs);
+                let vt = vfpu.read_target::<3>(vt);
+                vfpu.write_destination(vd, vs.max(vt))
             }
             VfpuAluKind::VmaxQ => {
-                let vs = vfpu.read_vector::<4>(vs);
-                let vt = vfpu.read_vector::<4>(vt);
-                vfpu.write_vector(vd, vs.max(vt))
+                let vs = vfpu.read_source::<4>(vs);
+                let vt = vfpu.read_target::<4>(vt);
+                vfpu.write_destination(vd, vs.max(vt))
             }
 
             VfpuAluKind::VabsS => {
-                let vs = vfpu.read_vector::<1>(vs);
-                vfpu.write_vector(vd, vs.abs())
+                let vs = vfpu.read_source::<1>(vs);
+                vfpu.write_destination(vd, vs.abs())
             }
             VfpuAluKind::VabsP => {
-                let vs = vfpu.read_vector::<2>(vs);
-                vfpu.write_vector(vd, vs.abs())
+                let vs = vfpu.read_source::<2>(vs);
+                vfpu.write_destination(vd, vs.abs())
             }
             VfpuAluKind::VabsT => {
-                let vs = vfpu.read_vector::<3>(vs);
-                vfpu.write_vector(vd, vs.abs())
+                let vs = vfpu.read_source::<3>(vs);
+                vfpu.write_destination(vd, vs.abs())
             }
             VfpuAluKind::VabsQ => {
-                let vs = vfpu.read_vector::<4>(vs);
-                vfpu.write_vector(vd, vs.abs())
+                let vs = vfpu.read_source::<4>(vs);
+                vfpu.write_destination(vd, vs.abs())
             }
 
             VfpuAluKind::Vsat0S => {
-                let vs = vfpu.read_vector::<1>(vs);
+                let vs = vfpu.read_source::<1>(vs);
                 vfpu.write_vector(vd, vs.saturate(0.0, 1.0))
             }
             VfpuAluKind::Vsat1S => {
-                let vs = vfpu.read_vector::<1>(vs);
+                let vs = vfpu.read_source::<1>(vs);
                 vfpu.write_vector(vd, vs.saturate(-1.0, 1.0))
             }
             VfpuAluKind::Vsat0P => {
-                let vs = vfpu.read_vector::<2>(vs);
+                let vs = vfpu.read_source::<2>(vs);
                 vfpu.write_vector(vd, vs.saturate(0.0, 1.0))
             }
             VfpuAluKind::Vsat1P => {
-                let vs = vfpu.read_vector::<2>(vs);
+                let vs = vfpu.read_source::<2>(vs);
                 vfpu.write_vector(vd, vs.saturate(-1.0, 1.0))
             }
             VfpuAluKind::Vsat0T => {
-                let vs = vfpu.read_vector::<3>(vs);
+                let vs = vfpu.read_source::<3>(vs);
                 vfpu.write_vector(vd, vs.saturate(0.0, 1.0))
             }
             VfpuAluKind::Vsat1T => {
-                let vs = vfpu.read_vector::<3>(vs);
+                let vs = vfpu.read_source::<3>(vs);
                 vfpu.write_vector(vd, vs.saturate(-1.0, 1.0))
             }
             VfpuAluKind::Vsat0Q => {
-                let vs = vfpu.read_vector::<4>(vs);
+                let vs = vfpu.read_source::<4>(vs);
                 vfpu.write_vector(vd, vs.saturate(0.0, 1.0))
             }
             VfpuAluKind::Vsat1Q => {
-                let vs = vfpu.read_vector::<4>(vs);
+                let vs = vfpu.read_source::<4>(vs);
                 vfpu.write_vector(vd, vs.saturate(-1.0, 1.0))
             }
 
             VfpuAluKind::VocpS => {
                 let vs = vfpu.read_vector::<1>(vs);
-                vfpu.write_vector(vd, vs.one_minus())
+                vfpu.write_destination(vd, vs.one_minus())
             }
             VfpuAluKind::VocpP => {
                 let vs = vfpu.read_vector::<2>(vs);
-                vfpu.write_vector(vd, vs.one_minus())
+                vfpu.write_destination(vd, vs.one_minus())
             }
             VfpuAluKind::VocpT => {
                 let vs = vfpu.read_vector::<3>(vs);
-                vfpu.write_vector(vd, vs.one_minus())
+                vfpu.write_destination(vd, vs.one_minus())
             }
             VfpuAluKind::VocpQ => {
                 let vs = vfpu.read_vector::<4>(vs);
-                vfpu.write_vector(vd, vs.one_minus())
+                vfpu.write_destination(vd, vs.one_minus())
             }
 
             VfpuAluKind::VcrspT => {
@@ -235,29 +246,29 @@ impl<M: crate::Memory> Interpreter<'_, M> {
             VfpuAluKind::VcmpQ => vfpu.compare::<4>(condition, vs, vt),
 
             VfpuAluKind::VscmpS => {
-                let vs = vfpu.read_vector::<1>(vs);
-                let vt = vfpu.read_vector::<1>(vt);
-                vfpu.write_vector(vd, vs.sign_compare(vt))
+                let vs = vfpu.read_source::<1>(vs);
+                let vt = vfpu.read_target::<1>(vt);
+                vfpu.write_destination(vd, vs.sign_compare(vt))
             }
             VfpuAluKind::VscmpP => {
-                let vs = vfpu.read_vector::<2>(vs);
-                let vt = vfpu.read_vector::<2>(vt);
-                vfpu.write_vector(vd, vs.sign_compare(vt))
+                let vs = vfpu.read_source::<2>(vs);
+                let vt = vfpu.read_target::<2>(vt);
+                vfpu.write_destination(vd, vs.sign_compare(vt))
             }
             VfpuAluKind::VscmpT => {
-                let vs = vfpu.read_vector::<3>(vs);
-                let vt = vfpu.read_vector::<3>(vt);
-                vfpu.write_vector(vd, vs.sign_compare(vt))
+                let vs = vfpu.read_source::<3>(vs);
+                let vt = vfpu.read_target::<3>(vt);
+                vfpu.write_destination(vd, vs.sign_compare(vt))
             }
             VfpuAluKind::VscmpQ => {
-                let vs = vfpu.read_vector::<4>(vs);
-                let vt = vfpu.read_vector::<4>(vt);
-                vfpu.write_vector(vd, vs.sign_compare(vt))
+                let vs = vfpu.read_source::<4>(vs);
+                let vt = vfpu.read_target::<4>(vt);
+                vfpu.write_destination(vd, vs.sign_compare(vt))
             }
 
             VfpuAluKind::VrsqS => {
-                let vs = vfpu.read_vector::<1>(vs);
-                vfpu.write_vector(vd, vs.sqrt_reciprocal())
+                let vs = vfpu.read_source::<1>(vs);
+                vfpu.write_destination(vd, vs.sqrt_reciprocal())
             }
             VfpuAluKind::VrsqP => {
                 let vs = vfpu.read_vector::<2>(vs);
@@ -273,8 +284,8 @@ impl<M: crate::Memory> Interpreter<'_, M> {
             }
 
             VfpuAluKind::VsqrtS => {
-                let vs = vfpu.read_vector::<1>(vs);
-                vfpu.write_vector(vd, vs.sqrt())
+                let vs = vfpu.read_source::<1>(vs);
+                vfpu.write_destination(vd, vs.sqrt())
             }
             VfpuAluKind::VsqrtP => {
                 let vs = vfpu.read_vector::<2>(vs);
@@ -299,10 +310,22 @@ impl<M: crate::Memory> Interpreter<'_, M> {
             VfpuAluKind::VcmovfT => vfpu.conditional_move::<3>(vd, vs, instr.cc(), false),
             VfpuAluKind::VcmovfQ => vfpu.conditional_move::<4>(vd, vs, instr.cc(), false),
 
-            VfpuAluKind::VmovS => vfpu.write_vector::<1>(vd, vfpu.read_vector::<1>(vs)),
-            VfpuAluKind::VmovP => vfpu.write_vector::<2>(vd, vfpu.read_vector::<2>(vs)),
-            VfpuAluKind::VmovT => vfpu.write_vector::<3>(vd, vfpu.read_vector::<3>(vs)),
-            VfpuAluKind::VmovQ => vfpu.write_vector::<4>(vd, vfpu.read_vector::<4>(vs)),
+            VfpuAluKind::VmovS => {
+                let vs = vfpu.read_source::<1>(vs);
+                vfpu.write_destination(vd, vs)
+            }
+            VfpuAluKind::VmovP => {
+                let vs = vfpu.read_source::<2>(vs);
+                vfpu.write_destination(vd, vs)
+            }
+            VfpuAluKind::VmovT => {
+                let vs = vfpu.read_source::<3>(vs);
+                vfpu.write_destination(vd, vs)
+            }
+            VfpuAluKind::VmovQ => {
+                let vs = vfpu.read_source::<4>(vs);
+                vfpu.write_destination(vd, vs)
+            }
 
             VfpuAluKind::VmmovP => {
                 let vs = vfpu.read_matrix::<2>(vs);
@@ -350,63 +373,63 @@ impl<M: crate::Memory> Interpreter<'_, M> {
             }
 
             VfpuAluKind::VsubS => {
-                let vs = vfpu.read_vector::<1>(vs);
-                let vt = vfpu.read_vector::<1>(vt);
-                vfpu.write_vector(vd, vs.sub(vt));
+                let vs = vfpu.read_source::<1>(vs);
+                let vt = vfpu.read_target::<1>(vt);
+                vfpu.write_destination(vd, vs.sub(vt));
             }
             VfpuAluKind::VsubP => {
-                let vs = vfpu.read_vector::<2>(vs);
-                let vt = vfpu.read_vector::<2>(vt);
-                vfpu.write_vector(vd, vs.sub(vt));
+                let vs = vfpu.read_source::<2>(vs);
+                let vt = vfpu.read_target::<2>(vt);
+                vfpu.write_destination(vd, vs.sub(vt));
             }
             VfpuAluKind::VsubT => {
-                let vs = vfpu.read_vector::<3>(vs);
-                let vt = vfpu.read_vector::<3>(vt);
-                vfpu.write_vector(vd, vs.sub(vt));
+                let vs = vfpu.read_source::<3>(vs);
+                let vt = vfpu.read_target::<3>(vt);
+                vfpu.write_destination(vd, vs.sub(vt));
             }
             VfpuAluKind::VsubQ => {
-                let vs = vfpu.read_vector::<4>(vs);
-                let vt = vfpu.read_vector::<4>(vt);
-                vfpu.write_vector(vd, vs.sub(vt));
+                let vs = vfpu.read_source::<4>(vs);
+                let vt = vfpu.read_target::<4>(vt);
+                vfpu.write_destination(vd, vs.sub(vt));
             }
 
             VfpuAluKind::VaddS => {
-                let vs = vfpu.read_vector::<1>(vs);
-                let vt = vfpu.read_vector::<1>(vt);
-                vfpu.write_vector(vd, vs.add(vt));
+                let vs = vfpu.read_source::<1>(vs);
+                let vt = vfpu.read_target::<1>(vt);
+                vfpu.write_destination(vd, vs.add(vt));
             }
             VfpuAluKind::VaddP => {
-                let vs = vfpu.read_vector::<2>(vs);
-                let vt = vfpu.read_vector::<2>(vt);
-                vfpu.write_vector(vd, vs.add(vt));
+                let vs = vfpu.read_source::<2>(vs);
+                let vt = vfpu.read_target::<2>(vt);
+                vfpu.write_destination(vd, vs.add(vt));
             }
             VfpuAluKind::VaddT => {
-                let vs = vfpu.read_vector::<3>(vs);
-                let vt = vfpu.read_vector::<3>(vt);
-                vfpu.write_vector(vd, vs.add(vt));
+                let vs = vfpu.read_source::<3>(vs);
+                let vt = vfpu.read_target::<3>(vt);
+                vfpu.write_destination(vd, vs.add(vt));
             }
             VfpuAluKind::VaddQ => {
-                let vs = vfpu.read_vector::<4>(vs);
-                let vt = vfpu.read_vector::<4>(vt);
-                vfpu.write_vector(vd, vs.add(vt));
+                let vs = vfpu.read_source::<4>(vs);
+                let vt = vfpu.read_target::<4>(vt);
+                vfpu.write_destination(vd, vs.add(vt));
             }
 
             VfpuAluKind::VfadP => {
-                let vs = vfpu.read_vector::<2>(vs);
-                vfpu.write_vector(vd, Vector([vs.sum()]));
+                let vs = vfpu.read_source::<2>(vs);
+                vfpu.write_destination(vd, Vector([vs.sum()]));
             }
             VfpuAluKind::VfadT => {
-                let vs = vfpu.read_vector::<3>(vs);
-                vfpu.write_vector(vd, Vector([vs.sum()]));
+                let vs = vfpu.read_source::<3>(vs);
+                vfpu.write_destination(vd, Vector([vs.sum()]));
             }
             VfpuAluKind::VfadQ => {
-                let vs = vfpu.read_vector::<4>(vs);
-                vfpu.write_vector(vd, Vector([vs.sum()]));
+                let vs = vfpu.read_source::<4>(vs);
+                vfpu.write_destination(vd, Vector([vs.sum()]));
             }
 
             VfpuAluKind::VsinS => {
-                let vs = vfpu.read_vector::<1>(vs);
-                vfpu.write_vector(vd, vs.sin())
+                let vs = vfpu.read_source::<1>(vs);
+                vfpu.write_destination(vd, vs.sin())
             }
             VfpuAluKind::VsinP => {
                 let vs = vfpu.read_vector::<2>(vs);
@@ -422,8 +445,8 @@ impl<M: crate::Memory> Interpreter<'_, M> {
             }
 
             VfpuAluKind::VasinS => {
-                let vs = vfpu.read_vector::<1>(vs);
-                vfpu.write_vector(vd, vs.asin());
+                let vs = vfpu.read_source::<1>(vs);
+                vfpu.write_destination(vd, vs.asin());
             }
             VfpuAluKind::VasinP => {
                 let vs = vfpu.read_vector::<2>(vs);
@@ -439,21 +462,21 @@ impl<M: crate::Memory> Interpreter<'_, M> {
             }
 
             VfpuAluKind::VavgP => {
-                let vs = vfpu.read_vector::<2>(vs);
-                vfpu.write_vector(vd, Vector([vs.avg()]));
+                let vs = vfpu.read_source::<2>(vs);
+                vfpu.write_destination(vd, Vector([vs.avg()]));
             }
             VfpuAluKind::VavgT => {
-                let vs = vfpu.read_vector::<3>(vs);
-                vfpu.write_vector(vd, Vector([vs.avg()]));
+                let vs = vfpu.read_source::<3>(vs);
+                vfpu.write_destination(vd, Vector([vs.avg()]));
             }
             VfpuAluKind::VavgQ => {
-                let vs = vfpu.read_vector::<4>(vs);
-                vfpu.write_vector(vd, Vector([vs.avg()]));
+                let vs = vfpu.read_source::<4>(vs);
+                vfpu.write_destination(vd, Vector([vs.avg()]));
             }
 
             VfpuAluKind::VrcpS => {
-                let vs = vfpu.read_vector::<1>(vs);
-                vfpu.write_vector(vd, vs.reciprocal())
+                let vs = vfpu.read_source::<1>(vs);
+                vfpu.write_destination(vd, vs.reciprocal())
             }
             VfpuAluKind::VrcpP => {
                 let vs = vfpu.read_vector::<2>(vs);
@@ -469,111 +492,111 @@ impl<M: crate::Memory> Interpreter<'_, M> {
             }
 
             VfpuAluKind::VcstS => {
-                vfpu.write_vector(vd, Vector([lookup_constant(instr.constant()); 1]))
+                vfpu.write_destination(vd, Vector([lookup_constant(instr.constant()); 1]))
             }
             VfpuAluKind::VcstP => {
-                vfpu.write_vector(vd, Vector([lookup_constant(instr.constant()); 2]))
+                vfpu.write_destination(vd, Vector([lookup_constant(instr.constant()); 2]))
             }
             VfpuAluKind::VcstT => {
-                vfpu.write_vector(vd, Vector([lookup_constant(instr.constant()); 3]))
+                vfpu.write_destination(vd, Vector([lookup_constant(instr.constant()); 3]))
             }
             VfpuAluKind::VcstQ => {
-                vfpu.write_vector(vd, Vector([lookup_constant(instr.constant()); 4]))
+                vfpu.write_destination(vd, Vector([lookup_constant(instr.constant()); 4]))
             }
 
             VfpuAluKind::Vf2izS => {
                 let result = vfpu
-                    .read_vector::<1>(vs)
+                    .read_source::<1>(vs)
                     .float_to_int(instr.scale(), f32::trunc);
-                vfpu.write_vector(vd, result);
+                vfpu.write_destination(vd, result);
             }
             VfpuAluKind::Vf2izP => {
                 let result = vfpu
-                    .read_vector::<2>(vs)
+                    .read_source::<2>(vs)
                     .float_to_int(instr.scale(), f32::trunc);
-                vfpu.write_vector(vd, result);
+                vfpu.write_destination(vd, result);
             }
             VfpuAluKind::Vf2izT => {
                 let result = vfpu
-                    .read_vector::<3>(vs)
+                    .read_source::<3>(vs)
                     .float_to_int(instr.scale(), f32::trunc);
-                vfpu.write_vector(vd, result);
+                vfpu.write_destination(vd, result);
             }
             VfpuAluKind::Vf2izQ => {
                 let result = vfpu
-                    .read_vector::<4>(vs)
+                    .read_source::<4>(vs)
                     .float_to_int(instr.scale(), f32::trunc);
-                vfpu.write_vector(vd, result);
+                vfpu.write_destination(vd, result);
             }
 
             VfpuAluKind::Vi2ucQ => {
-                let vs = vfpu.read_vector::<4>(vs);
+                let vs = vfpu.read_source::<4>(vs);
                 let mut packed: u32 = 0;
                 for i in 0..4 {
                     let value = vs.0[i].to_bits() as i32;
                     let byte = if value < 0 { 0 } else { (value >> 23) as u32 };
                     packed |= byte << (i * 8);
                 }
-                vfpu.write_vector(vd, Vector([f32::from_bits(packed)]));
+                vfpu.write_destination(vd, Vector([f32::from_bits(packed)]));
             }
 
             VfpuAluKind::Vi2usP => {
-                let vs = vfpu.read_vector::<2>(vs);
+                let vs = vfpu.read_source::<2>(vs);
                 let mut packed: u32 = 0;
                 for i in 0..2 {
                     packed |= (vs.0[i] as u32) << (i * 16);
                 }
-                vfpu.write_vector(vd, Vector([packed as f32]));
+                vfpu.write_destination(vd, Vector([packed as f32]));
             }
             VfpuAluKind::Vi2usQ => {
-                let vs = vfpu.read_vector::<4>(vs);
+                let vs = vfpu.read_source::<4>(vs);
                 let mut packed: u32 = 0;
                 for i in 0..4 {
                     packed |= (vs.0[i] as u32) << (i * 8);
                 }
-                vfpu.write_vector(vd, Vector([packed as f32]));
+                vfpu.write_destination(vd, Vector([packed as f32]));
             }
 
             VfpuAluKind::Vi2fS => {
-                let result = vfpu.read_vector::<1>(vs).int_to_float(instr.scale());
-                vfpu.write_vector(vd, result);
+                let result = vfpu.read_source::<1>(vs).int_to_float(instr.scale());
+                vfpu.write_destination(vd, result);
             }
             VfpuAluKind::Vi2fP => {
-                let result = vfpu.read_vector::<2>(vs).int_to_float(instr.scale());
-                vfpu.write_vector(vd, result);
+                let result = vfpu.read_source::<2>(vs).int_to_float(instr.scale());
+                vfpu.write_destination(vd, result);
             }
             VfpuAluKind::Vi2fT => {
-                let result = vfpu.read_vector::<3>(vs).int_to_float(instr.scale());
-                vfpu.write_vector(vd, result);
+                let result = vfpu.read_source::<3>(vs).int_to_float(instr.scale());
+                vfpu.write_destination(vd, result);
             }
             VfpuAluKind::Vi2fQ => {
-                let result = vfpu.read_vector::<4>(vs).int_to_float(instr.scale());
-                vfpu.write_vector(vd, result);
+                let result = vfpu.read_source::<4>(vs).int_to_float(instr.scale());
+                vfpu.write_destination(vd, result);
             }
 
             VfpuAluKind::Vf2iuS => {
                 let result = vfpu
-                    .read_vector::<1>(vs)
+                    .read_source::<1>(vs)
                     .float_to_int(instr.scale(), f32::ceil);
-                vfpu.write_vector(vd, result);
+                vfpu.write_destination(vd, result);
             }
             VfpuAluKind::Vf2iuP => {
                 let result = vfpu
-                    .read_vector::<2>(vs)
+                    .read_source::<2>(vs)
                     .float_to_int(instr.scale(), f32::ceil);
-                vfpu.write_vector(vd, result);
+                vfpu.write_destination(vd, result);
             }
             VfpuAluKind::Vf2iuT => {
                 let result = vfpu
-                    .read_vector::<3>(vs)
+                    .read_source::<3>(vs)
                     .float_to_int(instr.scale(), f32::ceil);
-                vfpu.write_vector(vd, result);
+                vfpu.write_destination(vd, result);
             }
             VfpuAluKind::Vf2iuQ => {
                 let result = vfpu
-                    .read_vector::<4>(vs)
+                    .read_source::<4>(vs)
                     .float_to_int(instr.scale(), f32::ceil);
-                vfpu.write_vector(vd, result);
+                vfpu.write_destination(vd, result);
             }
 
             VfpuAluKind::VrotP => {
@@ -675,11 +698,11 @@ impl<M: crate::Memory> Interpreter<'_, M> {
             VfpuMiscKind::Bvfl | VfpuMiscKind::Bvtl => self.skip_delay_slot(),
             VfpuMiscKind::Bvf | VfpuMiscKind::Bvt => {}
 
-            VfpuMiscKind::ViimS => self.cpu.vfpu.write_vector(
+            VfpuMiscKind::ViimS => self.cpu.vfpu.write_destination(
                 Register::from(instr.vt()),
                 Vector([instr.imm16() as f32; 1]),
             ),
-            VfpuMiscKind::VfimS => self.cpu.vfpu.write_vector(
+            VfpuMiscKind::VfimS => self.cpu.vfpu.write_destination(
                 Register::from(instr.vt()),
                 Vector([half::f16::from_bits(instr.uimm()).to_f32()]),
             ),

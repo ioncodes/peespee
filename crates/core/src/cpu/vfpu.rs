@@ -1,3 +1,10 @@
+pub(super) mod math;
+pub(super) mod prefix;
+
+use math::{Matrix, Vector};
+
+use crate::cpu::vfpu::prefix::DestinationPrefix;
+
 const MATRIX_COUNT: usize = 8;
 const MATRIX_SIZE: usize = 4;
 
@@ -5,18 +12,18 @@ pub(crate) const VFPU_PFXS: usize = 0;
 pub(crate) const VFPU_PFXT: usize = 1;
 pub(crate) const VFPU_PFXD: usize = 2;
 pub(crate) const VFPU_CC: usize = 3;
-pub(crate) const VFPU_INF4: usize = 4;
-pub(crate) const VFPU_RSV5: usize = 5; // unused
-pub(crate) const VFPU_RSV6: usize = 6; // unused
-pub(crate) const VFPU_REV: usize = 7;
-pub(crate) const VFPU_RCX0: usize = 8;
-pub(crate) const VFPU_RCX1: usize = 9;
-pub(crate) const VFPU_RCX2: usize = 10;
-pub(crate) const VFPU_RCX3: usize = 11;
-pub(crate) const VFPU_RCX4: usize = 12;
-pub(crate) const VFPU_RCX5: usize = 13;
-pub(crate) const VFPU_RCX6: usize = 14;
-pub(crate) const VFPU_RCX7: usize = 15;
+// pub(crate) const VFPU_INF4: usize = 4;
+// pub(crate) const VFPU_RSV5: usize = 5; // unused
+// pub(crate) const VFPU_RSV6: usize = 6; // unused
+// pub(crate) const VFPU_REV: usize = 7;
+// pub(crate) const VFPU_RCX0: usize = 8;
+// pub(crate) const VFPU_RCX1: usize = 9;
+// pub(crate) const VFPU_RCX2: usize = 10;
+// pub(crate) const VFPU_RCX3: usize = 11;
+// pub(crate) const VFPU_RCX4: usize = 12;
+// pub(crate) const VFPU_RCX5: usize = 13;
+// pub(crate) const VFPU_RCX6: usize = 14;
+// pub(crate) const VFPU_RCX7: usize = 15;
 
 const CC_ANY: u32 = 1 << 4;
 const CC_ALL: u32 = 1 << 5;
@@ -42,8 +49,8 @@ impl Vfpu {
         vs: Register,
         vt: Register,
     ) {
-        let s = self.read_vector::<N>(vs);
-        let t = self.read_vector::<N>(vt);
+        let s = self.read_source::<N>(vs);
+        let t = self.read_target::<N>(vt);
         let results: [bool; N] =
             std::array::from_fn(|index| condition.check(s.0[index], t.0[index]));
 
@@ -74,7 +81,7 @@ impl Vfpu {
 
         match select {
             CC_SELECT_PER_ELEMENT => {
-                let s = self.read_vector::<N>(vs);
+                let s = self.read_source::<N>(vs);
                 let mut d = self.read_vector::<N>(vd);
                 for index in (0..N).filter(|&index| matches(index)) {
                     d.0[index] = s.0[index];
@@ -82,7 +89,8 @@ impl Vfpu {
                 self.write_vector(vd, d);
             }
             bit if bit < CC_SELECT_PER_ELEMENT && matches(bit as usize) => {
-                self.write_vector(vd, self.read_vector::<N>(vs));
+                let s = self.read_source::<N>(vs);
+                self.write_vector(vd, s);
             }
             _ => {}
         }
@@ -126,7 +134,30 @@ impl Vfpu {
         }
     }
 
-    pub(super) fn consume_prefix(&mut self, prefix: usize) -> u32 {
+    // PREFIX STUFF HERE
+
+    pub(super) fn read_source<const N: usize>(&mut self, register: Register) -> Vector<N> {
+        let vector = self.read_vector::<N>(register);
+        prefix::process_source_target(vector, self.consume_prefix(VFPU_PFXS).into())
+    }
+
+    pub(super) fn read_target<const N: usize>(&mut self, register: Register) -> Vector<N> {
+        let vector = self.read_vector::<N>(register);
+        prefix::process_source_target(vector, self.consume_prefix(VFPU_PFXT).into())
+    }
+
+    pub(super) fn write_destination<const N: usize>(
+        &mut self,
+        register: Register,
+        vector: Vector<N>,
+    ) {
+        let prefix: DestinationPrefix = self.consume_prefix(VFPU_PFXD).into();
+        let previous = self.read_vector::<N>(register);
+        let result = prefix::process_destination(vector, previous, prefix);
+        self.write_vector::<N>(register, result)
+    }
+
+    fn consume_prefix(&mut self, prefix: usize) -> u32 {
         const DEFAULT: [u32; 3] = [
             ControlRegisters::VFPU_PFXS,
             ControlRegisters::VFPU_PFXT,
@@ -138,200 +169,6 @@ impl Vfpu {
         let value = self.cr[prefix];
         self.cr[prefix] = DEFAULT[prefix];
         value
-    }
-}
-
-#[derive(PartialEq)]
-pub(super) struct Vector<const N: usize>(pub(super) [f32; N]);
-
-impl<const N: usize> Vector<N> {
-    pub const ZERO: Self = Self([0.0; N]);
-    pub const ONE: Self = Self([1.0; N]);
-
-    pub fn unit(index: usize) -> Self {
-        let mut values = [0.0; N];
-        values[index] = 1.0;
-        Self(values)
-    }
-
-    pub fn as_bytes(&self) -> &[u8] {
-        bytemuck::cast_slice(&self.0)
-    }
-
-    pub fn sign_compare(self, other: Self) -> Self {
-        Self(std::array::from_fn(|index| {
-            match self.0[index].partial_cmp(&other.0[index]) {
-                Some(std::cmp::Ordering::Less) => -1.0,
-                Some(std::cmp::Ordering::Equal) => 0.0,
-                Some(std::cmp::Ordering::Greater) => 1.0,
-                None => unimplemented!("vscmp with a NaN operand"),
-            }
-        }))
-    }
-
-    pub fn mul(self, other: Self) -> Self {
-        Self(std::array::from_fn(|index| self.0[index] * other.0[index]))
-    }
-
-    pub fn scale(self, factor: f32) -> Self {
-        Self(self.0.map(|value| value * factor))
-    }
-
-    pub fn neg(self) -> Self {
-        self.scale(-1.0)
-    }
-
-    pub fn min(self, other: Self) -> Self {
-        Self(std::array::from_fn(|index| {
-            self.0[index].min(other.0[index])
-        }))
-    }
-
-    pub fn abs(self) -> Self {
-        Self(self.0.map(f32::abs))
-    }
-
-    pub fn max(self, other: Self) -> Self {
-        Self(std::array::from_fn(|index| {
-            self.0[index].max(other.0[index])
-        }))
-    }
-
-    pub fn dot(self, other: Self) -> f32 {
-        let mut result = 0.0;
-        for i in 0..N {
-            result += self.0[i] * other.0[i];
-        }
-        result
-    }
-
-    pub fn sqrt_reciprocal(self) -> Self {
-        Self(self.0.map(|x| 1.0 / x.sqrt()))
-    }
-
-    pub fn sqrt(self) -> Self {
-        Self(self.0.map(f32::sqrt))
-    }
-
-    pub fn reciprocal(self) -> Self {
-        Self(self.0.map(|x| 1.0 / x))
-    }
-
-    pub fn add(self, other: Self) -> Self {
-        Self(std::array::from_fn(|index| self.0[index] + other.0[index]))
-    }
-
-    pub fn sub(self, other: Self) -> Self {
-        Self(std::array::from_fn(|index| self.0[index] - other.0[index]))
-    }
-
-    pub fn saturate(self, min: f32, max: f32) -> Self {
-        Self(self.0.map(|x| x.max(min).min(max)))
-    }
-
-    pub fn sum(self) -> f32 {
-        self.0.iter().sum()
-    }
-
-    pub fn one_minus(self) -> Self {
-        Self(self.0.map(|x| 1.0 - x))
-    }
-
-    pub fn sin(self) -> Self {
-        Self(self.0.map(f32::sin))
-    }
-
-    pub fn asin(self) -> Self {
-        Self(self.0.map(f32::asin))
-    }
-
-    pub fn int_to_float(self, scale: u8) -> Self {
-        Self(self.0.map(|x| x.to_bits() as i32 as f32)).scale(2.0f32.powi(-(scale as i32)))
-    }
-
-    pub fn float_to_int(self, scale: u8, round: fn(f32) -> f32) -> Self {
-        let scaled = self.scale(2.0f32.powi(scale as i32));
-        Self(scaled.0.map(|x| f32::from_bits(round(x) as i32 as u32)))
-    }
-
-    pub fn avg(self) -> f32 {
-        self.sum() / (N as f32)
-    }
-
-    pub fn rotation(angle: f32, control: RotationControl) -> Self {
-        let radians = angle * std::f32::consts::FRAC_PI_2;
-        let (mut sin, cos) = radians.sin_cos();
-
-        let sin_lane = control.sin_lane() as usize;
-        let cos_lane = control.cos_lane() as usize;
-        let negate_sin = control.negate_sin();
-
-        if negate_sin {
-            sin *= -1.0;
-        }
-
-        Self(std::array::from_fn(|lane| match lane {
-            lane if lane == cos_lane => cos,
-            _ if sin_lane == cos_lane => sin,
-            lane if lane == sin_lane => sin,
-            _ => 0.0,
-        }))
-    }
-}
-
-impl Vector<3> {
-    pub fn cross(self, other: Self) -> Self {
-        Self([
-            self.0[1] * other.0[2] - self.0[2] * other.0[1],
-            self.0[2] * other.0[0] - self.0[0] * other.0[2],
-            self.0[0] * other.0[1] - self.0[1] * other.0[0],
-        ])
-    }
-}
-
-#[derive(PartialEq)]
-pub(super) struct Matrix<const N: usize>(pub(super) [[f32; N]; N]);
-
-impl<const N: usize> Matrix<N> {
-    pub const ZERO: Self = Self([[0.0; N]; N]);
-    pub const ONE: Self = Self([[1.0; N]; N]);
-    pub const IDENTITY: Self = {
-        let mut vectors = [[0.0; N]; N];
-        let mut index = 0;
-        while index < N {
-            vectors[index][index] = 1.0;
-            index += 1;
-        }
-        Self(vectors)
-    };
-
-    pub fn transform(&self, vector: Vector<N>) -> Vector<N> {
-        let mut result = Vector::<N>::ZERO;
-        for i in 0..N {
-            for j in 0..N {
-                result.0[i] += self.0[j][i] * vector.0[j];
-            }
-        }
-        result
-    }
-
-    pub fn homogeneous_transform<const M: usize>(&self, vector: Vector<M>) -> Vector<N> {
-        const { assert!(M + 1 == N) };
-
-        let extended = std::array::from_fn(|index| vector.0.get(index).copied().unwrap_or(1.0));
-        self.transform(Vector(extended))
-    }
-
-    pub fn mul(self, other: Self) -> Self {
-        Self(std::array::from_fn(|i| {
-            std::array::from_fn(|j| {
-                let mut sum = 0.0;
-                for k in 0..N {
-                    sum += self.0[i][k] * other.0[k][j];
-                }
-                sum
-            })
-        }))
     }
 }
 
@@ -516,14 +353,4 @@ impl std::ops::IndexMut<usize> for ControlRegisters {
     fn index_mut(&mut self, index: usize) -> &mut Self::Output {
         &mut self.0[index]
     }
-}
-
-#[chapa::bitfield(u8, order = lsb0)]
-pub(super) struct RotationControl {
-    #[bits(1..=0)]
-    pub(super) cos_lane: u8,
-    #[bits(3..=2)]
-    pub(super) sin_lane: u8,
-    #[bits(4)]
-    pub(super) negate_sin: bool,
 }
