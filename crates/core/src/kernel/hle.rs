@@ -3,6 +3,7 @@ pub(crate) mod audio;
 pub(crate) mod callbacks;
 pub(crate) mod display;
 pub(crate) mod dma;
+pub(crate) mod event;
 pub(crate) mod ge;
 pub(crate) mod input;
 pub(crate) mod intr;

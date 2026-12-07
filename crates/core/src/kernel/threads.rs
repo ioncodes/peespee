@@ -4,7 +4,8 @@ use std::ops::{Index, IndexMut};
 use super::{Handle, MODULE_RETURN_STUB};
 use crate::cpu::{REG_A0, REG_A1, REG_GP, REG_K0, REG_RA, REG_SP};
 use crate::kernel::ROOT_STACK_SIZE;
-use crate::{Cpu, Memory};
+use crate::kernel::event::WaitMode;
+use crate::{Address, Cpu, Memory};
 
 pub(super) const ROOT_THREAD: Handle = Handle(0);
 pub(super) const ROOT_STACK: Handle = Handle(1);
@@ -87,6 +88,16 @@ impl ThreadManager {
             && thread.state == ThreadState::Waiting(wait_type)
         {
             thread.state = ThreadState::Ready;
+        }
+    }
+
+    pub(crate) fn wake_where(&mut self, mut condition: impl FnMut(WaitType) -> bool) {
+        for thread in self.threads.values_mut() {
+            if let ThreadState::Waiting(wait_type) = thread.state
+                && condition(wait_type)
+            {
+                thread.state = ThreadState::Ready;
+            }
         }
     }
 
@@ -259,4 +270,10 @@ pub enum WaitType {
     Delay(u64),
     AsyncIo(u32),
     Semaphore(Handle),
+    Event {
+        handle: Handle,
+        pattern: u32,
+        wait_mode: WaitMode,
+        result: Address,
+    },
 }

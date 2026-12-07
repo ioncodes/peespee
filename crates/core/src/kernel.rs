@@ -1,3 +1,4 @@
+mod event;
 mod handle;
 pub(crate) mod hle;
 mod memory;
@@ -10,6 +11,7 @@ mod vfs;
 use std::collections::{BTreeMap, VecDeque};
 use std::path::Path;
 
+use event::Event;
 pub(crate) use handle::Handle;
 use memory::MemoryManager;
 use sema::Semaphore;
@@ -40,6 +42,7 @@ pub(crate) struct Kernel {
 
     callbacks: BTreeMap<Handle, Callback>,
     semaphores: BTreeMap<Handle, Semaphore>,
+    events: BTreeMap<Handle, Event>,
 
     interrupts: VecDeque<Interrupt>,
     sub_interrupts: BTreeMap<InterruptSource, SubInterrupt>,
@@ -64,6 +67,7 @@ impl Kernel {
             vfs: Vfs::new(),
             callbacks: BTreeMap::new(),
             semaphores: BTreeMap::new(),
+            events: BTreeMap::new(),
             interrupts: VecDeque::new(),
             sub_interrupts: BTreeMap::new(),
             exit_callback: None,

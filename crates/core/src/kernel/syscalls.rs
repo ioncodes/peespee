@@ -1,3 +1,4 @@
+use super::event::WaitMode;
 use super::handle::Handle;
 use super::hle::{
     alloc, audio, callbacks, display, ge, input, io, libc, stdio, sync, threading, util,
@@ -9,7 +10,7 @@ use super::{
 use crate::audio::AudioFormat;
 use crate::cpu::{REG_A0, REG_V0, REG_V1};
 use crate::format::Prx;
-use crate::kernel::hle::{dma, intr, mpeg, umd};
+use crate::kernel::hle::{dma, event, intr, mpeg, umd};
 use crate::{Address, Cpu, Memory, Psp};
 
 const JR_RA: u32 = 0x03E0_0008;
@@ -73,6 +74,15 @@ pub(crate) fn dispatch(psp: &mut Psp, code: u32) {
         SCE_KERNEL_WAIT_SEMA => sync::wait_semaphore.invoke(psp),
         SCE_KERNEL_WAIT_SEMA_CB => sync::wait_semaphore_callback.invoke(psp),
         SCE_KERNEL_SIGNAL_SEMA => sync::signal_semaphore.invoke(psp),
+
+        // event
+        SCE_KERNEL_CREATE_EVENT_FLAG => event::create_event_flag.invoke(psp),
+        SCE_KERNEL_SET_EVENT_FLAG => event::set_event_flag.invoke(psp),
+        SCE_KERNEL_CLEAR_EVENT_FLAG => event::clear_event_flag.invoke(psp),
+        SCE_KERNEL_WAIT_EVENT_FLAG => event::wait_event_flag.invoke(psp),
+        SCE_KERNEL_WAIT_EVENT_FLAG_CB => event::wait_event_flag_callback.invoke(psp),
+        SCE_KERNEL_POLL_EVENT_FLAG => event::poll_event_flag.invoke(psp),
+        SCE_KERNEL_DELETE_EVENT_FLAG => event::delete_event_flag.invoke(psp),
 
         // stdio
         SCE_KERNEL_STDIN => stdio::stdin.invoke(psp),
@@ -257,6 +267,12 @@ impl SyscallArg for Handle {
 }
 
 impl SyscallArg for AudioFormat {
+    fn decode(psp: &Psp, register: &mut u8) -> Self {
+        u32::decode(psp, register).into()
+    }
+}
+
+impl SyscallArg for WaitMode {
     fn decode(psp: &Psp, register: &mut u8) -> Self {
         u32::decode(psp, register).into()
     }
