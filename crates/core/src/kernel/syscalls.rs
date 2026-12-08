@@ -46,6 +46,7 @@ pub(crate) fn dispatch(psp: &mut Psp, code: u32) {
         SCE_KERNEL_CANCEL_WAKEUP_THREAD => threading::cancel_wake_thread.invoke(psp),
         SCE_KERNEL_TERMINATE_THREAD => threading::terminate_thread.invoke(psp),
         SCE_KERNEL_TERMINATE_DELETE_THREAD => threading::terminate_delete_thread.invoke(psp),
+        SCE_KERNEL_CHANGE_THREAD_PRIORITY => threading::change_thread_priority.invoke(psp),
 
         // callbacks
         SCE_KERNEL_CREATE_CALLBACK => callbacks::create_callback.invoke(psp),

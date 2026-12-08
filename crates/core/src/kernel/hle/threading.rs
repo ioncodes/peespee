@@ -152,6 +152,7 @@ pub fn wake_thread(psp: &mut Psp, handle: Handle) -> u32 {
     let Some(thread) = psp.kernel.threads.lookup_thread_mut(handle) else {
         return SCE_KERNEL_ERROR_UNKNOWN_THID;
     };
+
     match thread.state {
         ThreadState::Waiting(WaitType::Sleep | WaitType::SleepCallback) => {
             thread.state = ThreadState::Ready;
@@ -181,4 +182,18 @@ pub fn terminate_thread(psp: &mut Psp, handle: Handle) -> u32 {
 pub fn terminate_delete_thread(psp: &mut Psp, handle: Handle) -> u32 {
     terminate_thread(psp, handle);
     delete_thread(psp, handle)
+}
+
+pub fn change_thread_priority(psp: &mut Psp, handle: Handle, priority: u32) -> u32 {
+    let handle = if handle == SCE_KERNEL_TH_SELF {
+        psp.kernel.threads.current.unwrap()
+    } else {
+        handle
+    };
+    let Some(thread) = psp.kernel.threads.lookup_thread_mut(handle) else {
+        return SCE_KERNEL_ERROR_UNKNOWN_THID;
+    };
+
+    thread.priority = priority as u8;
+    0
 }
