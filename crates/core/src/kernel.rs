@@ -9,6 +9,7 @@ mod threads;
 mod vfs;
 
 use std::collections::{BTreeMap, VecDeque};
+use crate::format::Pgf;
 use std::path::Path;
 
 use event::Event;
@@ -44,6 +45,8 @@ pub(crate) struct Kernel {
     semaphores: BTreeMap<Handle, Semaphore>,
     events: BTreeMap<Handle, Event>,
 
+    fonts: BTreeMap<Handle, Pgf>,
+
     interrupts: VecDeque<Interrupt>,
     sub_interrupts: BTreeMap<InterruptSource, SubInterrupt>,
 
@@ -72,6 +75,7 @@ impl Kernel {
             sub_interrupts: BTreeMap::new(),
             exit_callback: None,
             ge_callbacks: Vec::new(),
+            fonts: BTreeMap::new(),
             interrupted: None,
             imports: Vec::new(),
             next_handle: ROOT_STACK.0 + 1,

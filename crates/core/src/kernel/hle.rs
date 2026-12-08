@@ -16,3 +16,4 @@ pub(crate) mod sync;
 pub(crate) mod threading;
 pub(crate) mod umd;
 pub(crate) mod util;
+pub(crate) mod font;

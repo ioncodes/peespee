@@ -2,6 +2,7 @@ pub mod iso;
 pub mod pbp;
 pub mod prx;
 pub mod sfo;
+pub mod pgf;
 
 use std::sync::Arc;
 
@@ -9,6 +10,7 @@ pub use iso::Iso;
 pub use pbp::Pbp;
 pub use prx::Prx;
 pub use sfo::Sfo;
+pub use pgf::Pgf;
 
 pub enum Executable<'a> {
     Pbp(Pbp<'a>),
