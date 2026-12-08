@@ -3,11 +3,12 @@ use std::ops::{Index, IndexMut};
 use glam::Mat4;
 
 use crate::ge::cmd::{
-    BlendFactorA, BlendFactorB, ClearMode, Command, Opcode, TestFunction, TexturePixelFormat,
+    BlendFactorA, BlendFactorB, ClearMode, Command, Opcode, StencilOperation, TestFunction,
+    TexturePixelFormat,
 };
 use crate::ge::render::{
     AlphaTestState, BlendingState, ClutState, ColorWriteState, DepthState, Draw, RenderCommand,
-    RenderState, TextureState,
+    RenderState, StencilTestState, TextureState, Vertex,
 };
 use crate::mmio::VRAM_ADDR;
 use crate::{Address, Memory};
@@ -106,7 +107,7 @@ impl State {
 
             Opcode::DrawPrimitive => {
                 let vertices = self.decode_vertices(memory, cmd.count());
-                let state = self.render_state();
+                let state = self.render_state(&vertices);
                 self.render_commands.push(RenderCommand::Draw(Draw {
                     primitive: cmd.prim(),
                     vertices,
@@ -123,7 +124,7 @@ impl State {
         Address(((base << 24) | address) + (offset << 8))
     }
 
-    fn render_state(&self) -> RenderState {
+    fn render_state(&self, vertices: &[Vertex]) -> RenderState {
         let clear_mode = self.registers[Opcode::SetClearMode];
         let normal = clear_mode.set() == ClearMode::Normal;
 
@@ -224,6 +225,35 @@ impl State {
             },
         };
 
+        // stencil testing
+        let stencil_params = self.registers[Opcode::SetStencilTestParameters];
+        let stencil_operation = self.registers[Opcode::SetStencilOperation];
+        let write_mask = !self.registers[Opcode::SetPlaneMask2].pmsk2_amsk();
+        let stencil_test = if normal {
+            StencilTestState {
+                enabled: self.registers[Opcode::StencilTestEnable].ste(),
+                function: stencil_params.stf(),
+                stencil_fail_operation: stencil_operation.sfail(),
+                depth_fail_operation: stencil_operation.zfail(),
+                depth_pass_operation: stencil_operation.zpass(),
+                reference: stencil_params.sref(),
+                mask: stencil_params.smsk(),
+                write_mask,
+            }
+        } else {
+            // a clear with alpha enabled replaces the stencil with the vertex alpha
+            StencilTestState {
+                enabled: clear_mode.aen(),
+                function: TestFunction::Always,
+                stencil_fail_operation: StencilOperation::Replace,
+                depth_fail_operation: StencilOperation::Replace,
+                depth_pass_operation: StencilOperation::Replace,
+                reference: vertices.last().map_or(0, |vertex| vertex.color[3]),
+                mask: u8::MAX,
+                write_mask,
+            }
+        };
+
         // depth
         let zte = self.registers[Opcode::DepthTestEnable].zte();
         let depth = if normal {
@@ -266,6 +296,7 @@ impl State {
 
             alpha_test,
             blending,
+            stencil_test,
 
             depth,
             depth_address: Address(

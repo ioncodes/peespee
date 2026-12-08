@@ -85,14 +85,10 @@ impl Renderer for WgpuRenderer {
                 &Uniforms::from_render_state(&draw.state),
                 self.pipelines
                     .texture_group(&self.device, &texture_view, wrap_modes),
-                self.pipelines.get(
-                    &self.device,
-                    &draw.state.blending,
-                    &draw.state.depth,
-                    &draw.state.color_write,
-                ),
+                self.pipelines.get(&self.device, &draw.state),
                 target,
                 depth,
+                draw.state.stencil_test.reference,
             );
         }
     }

@@ -1,6 +1,4 @@
-use psp_core::ge::render::{
-    BlendingState, ColorWriteState, DepthState, RenderState, Vertex, WrapMode,
-};
+use psp_core::ge::render::{RenderState, Vertex, WrapMode};
 use rustc_hash::FxHashMap;
 
 use crate::texture::TEXTURE_FORMAT;
@@ -80,18 +78,20 @@ impl Pipelines {
     pub(crate) fn get(
         &mut self,
         device: &wgpu::Device,
-        blending: &BlendingState,
-        depth: &DepthState,
-        color_write: &ColorWriteState,
+        state: &RenderState,
     ) -> (wgpu::RenderPipeline, wgpu::Color) {
-        let (blend_state, blend_constant) = blending::blend_state(blending);
-        let depth_state = depth::depth_stencil_state(depth);
+        let (blend_state, blend_constant) = blending::blend_state(
+            &state.blending,
+            &state.stencil_test,
+            state.framebuffer_format,
+        );
+        let depth_state = depth::depth_stencil_state(&state.depth, &state.stencil_test);
 
         let mut write_mask = wgpu::ColorWrites::empty();
-        if color_write.color {
+        if state.color_write.color {
             write_mask |= wgpu::ColorWrites::COLOR;
         }
-        if color_write.alpha {
+        if state.color_write.alpha {
             write_mask |= wgpu::ColorWrites::ALPHA;
         }
 
@@ -208,6 +208,8 @@ pub(crate) struct Uniforms {
     alpha_test_function: u32,
     alpha_test_reference: u32,
     alpha_test_mask: u32,
+
+    stencil_value: f32,
 }
 
 impl Uniforms {
@@ -215,6 +217,9 @@ impl Uniforms {
         wgpu::BufferSize::new(size_of::<Self>() as wgpu::BufferAddress);
 
     pub(crate) fn from_render_state(state: &RenderState) -> Self {
+        let (_, stencil_value) =
+            blending::stencil_alpha(&state.stencil_test, state.framebuffer_format);
+
         Self {
             texture_enabled: state.texture.is_some() as u32,
             texture_function: state.texture.as_ref().map(|t| t.func as u32).unwrap_or(0),
@@ -239,6 +244,8 @@ impl Uniforms {
             alpha_test_function: state.alpha_test.function as u32,
             alpha_test_reference: state.alpha_test.reference as u32,
             alpha_test_mask: state.alpha_test.mask as u32,
+
+            stencil_value,
         }
     }
 }

@@ -1393,6 +1393,15 @@ impl ColorFormat {
             ColorFormat::Color8888 => unreachable!("8888 colors are 32 bits wide"),
         }
     }
+
+    pub fn stencil_bits(self) -> u32 {
+        match self {
+            ColorFormat::Color5650 => 0,
+            ColorFormat::Color5551 => 1,
+            ColorFormat::Color4444 => 4,
+            ColorFormat::Color8888 => 8,
+        }
+    }
 }
 
 #[chapa::bitenum]

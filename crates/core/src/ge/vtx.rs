@@ -154,7 +154,7 @@ impl State {
                 for i in 0..=vertex_type.wc() as usize {
                     p += weights[i] * self.bones.matrices[i].transform_point3(model);
                 }
-                
+
                 position = [p.x, p.y, p.z, 1.0];
             }
 

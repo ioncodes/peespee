@@ -1,6 +1,7 @@
 pub use super::cmd::{
-    BlendEquation, BlendFactorA, BlendFactorB, ColorFormat, Primitive, TestFunction,
-    TextureColorComponents, TextureFunction, TexturePixelFormat, TextureStorageMode, WrapMode,
+    BlendEquation, BlendFactorA, BlendFactorB, ColorFormat, Primitive, StencilOperation,
+    TestFunction, TextureColorComponents, TextureFunction, TexturePixelFormat, TextureStorageMode,
+    WrapMode,
 };
 use crate::{Address, Mmio};
 
@@ -101,11 +102,23 @@ pub struct ColorWriteState {
     pub alpha: bool,
 }
 
+pub struct StencilTestState {
+    pub enabled: bool,
+    pub function: TestFunction,
+    pub stencil_fail_operation: StencilOperation,
+    pub depth_fail_operation: StencilOperation,
+    pub depth_pass_operation: StencilOperation,
+    pub reference: u8,
+    pub mask: u8,
+    pub write_mask: u8,
+}
+
 pub struct RenderState {
     pub texture: Option<TextureState>,
 
     pub alpha_test: AlphaTestState,
     pub blending: BlendingState,
+    pub stencil_test: StencilTestState,
 
     pub depth: DepthState,
     pub depth_address: Address,

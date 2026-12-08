@@ -1,3 +1,5 @@
+enable dual_source_blending;
+
 const DISPLAY_WIDTH: u32 = 480;
 const DISPLAY_HEIGHT: u32 = 272;
 
@@ -22,6 +24,11 @@ struct VertexOutput {
     @location(1) uv: vec2<f32>,
 }
 
+struct FragmentOutput {
+    @location(0) @blend_src(0) color: vec4<f32>,
+    @location(0) @blend_src(1) blend: vec4<f32>,
+}
+
 struct Uniforms {
     texture_enabled: u32,
     texture_function: u32,
@@ -34,6 +41,8 @@ struct Uniforms {
     alpha_test_function: u32,
     alpha_test_reference: u32,
     alpha_test_mask: u32,
+
+    stencil_value: f32,
 }
 
 @group(0) @binding(0)
@@ -62,10 +71,12 @@ fn vs_main(
 }
 
 @fragment
-fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
+fn fs_main(input: VertexOutput) -> FragmentOutput {
+    var color = input.color;
+
     if uniforms.texture_enabled != 0u {
         let uv = input.uv / vec2<f32>(textureDimensions(tex));
-        let color = process_tfunc(
+        color = process_tfunc(
                 uniforms.texture_function,
                 input.color,
                 textureSample(tex, tex_sampler, uv),
@@ -81,11 +92,13 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
             ) {
             discard;
         }
-
-        return color;
     }
 
-    return input.color;
+    var output: FragmentOutput;
+    output.color = vec4<f32>(color.rgb, uniforms.stencil_value);
+    output.blend = vec4<f32>(0.0, 0.0, 0.0, color.a);
+
+    return output;
 }
 
 fn process_tfunc(

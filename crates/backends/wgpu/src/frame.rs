@@ -30,6 +30,7 @@ impl Frame {
         (pipeline, blend_constant): (wgpu::RenderPipeline, wgpu::Color),
         target: wgpu::TextureView,
         depth: wgpu::TextureView,
+        stencil_reference: u8,
     ) {
         let vertex_start = self.vertices.len() as u32;
         self.vertices.extend_from_slice(vertices);
@@ -47,6 +48,7 @@ impl Frame {
             blend_constant,
             target,
             depth,
+            stencil_reference: stencil_reference as u32,
         });
     }
 
@@ -94,7 +96,10 @@ impl Frame {
                         load: wgpu::LoadOp::Load,
                         store: wgpu::StoreOp::Store,
                     }),
-                    stencil_ops: None,
+                    stencil_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Load,
+                        store: wgpu::StoreOp::Store,
+                    }),
                 }),
                 ..Default::default()
             });
@@ -102,6 +107,7 @@ impl Frame {
 
             for draw in draws {
                 pass.set_pipeline(&draw.pipeline);
+                pass.set_stencil_reference(draw.stencil_reference);
                 pass.set_blend_constant(draw.blend_constant);
                 pass.set_bind_group(0, &draw.texture, &[]);
                 pass.set_bind_group(1, &uniform_group, &[draw.uniform_offset]);
@@ -124,4 +130,5 @@ struct FrameDraw {
     blend_constant: wgpu::Color,
     target: wgpu::TextureView,
     depth: wgpu::TextureView,
+    stencil_reference: u32,
 }

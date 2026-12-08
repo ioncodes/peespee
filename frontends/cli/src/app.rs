@@ -165,9 +165,11 @@ impl<R: Present> Frontend<R> {
             ..Default::default()
         }))
         .expect("Failed to find a GPU adapter");
-        let (device, queue) =
-            pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default()))
-                .expect("Failed to create GPU device");
+        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+            required_features: wgpu::Features::DUAL_SOURCE_BLENDING,
+            ..Default::default()
+        }))
+        .expect("Failed to create GPU device");
 
         let size = window.inner_size();
         let mut config = surface
